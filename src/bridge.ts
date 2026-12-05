@@ -66,6 +66,7 @@ export class Bridge extends DurableObject<Env> {
   private starting: Promise<void> | undefined;
   private monitoring: Promise<void> | undefined;
   private lastSync = 0;
+  private liveViews = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -289,11 +290,28 @@ export class Bridge extends DurableObject<Env> {
     return (await this.ctx.storage.get<string>("bridge:key")) ?? "";
   }
 
+  /**
+   * A running container keeps the image it started with. After a deploy, swap
+   * it for the new one at the next request, unless a live view is playing.
+   */
+  private async replaceIfOutdated(): Promise<void> {
+    const container = this.ctx.container!;
+    if (!container.running || this.liveViews > 0) return;
+    const started = await this.ctx.storage.get<string>("bridge:image");
+    if (started === container.images.base) return;
+    console.log("Bridge is running an older image; restarting it on the new one");
+    await this.syncSession(true).catch(() => undefined);
+    await container.destroy();
+    for (let i = 0; i < 100 && container.running; i++) await scheduler.wait(100);
+  }
+
   private async ensureStarted(tier: Tier): Promise<void> {
     const container = this.ctx.container!;
+    await this.replaceIfOutdated();
     let event: ColdStart | undefined;
     let t0 = 0;
     if (!container.running) {
+      await this.ctx.storage.put("bridge:image", container.images.base);
       // A fresh random key per start: the bridge refuses any request without it.
       const key = crypto.randomUUID() + crypto.randomUUID();
       await this.ctx.storage.put("bridge:key", key);
@@ -405,8 +423,10 @@ export class Bridge extends DurableObject<Env> {
     const run: LiveRun = { tier, camera, at: new Date(t0).toISOString(), bytes: 0, samples: 0 };
     const samples: { t: number; rss: number; cpu: number }[] = [];
     let open = true;
+    this.liveViews += 1;
 
     const finish = async () => {
+      this.liveViews = Math.max(0, this.liveViews - 1);
       run.durationMs = Date.now() - t0;
       if (samples.length > 1) {
         const a = samples[0];
