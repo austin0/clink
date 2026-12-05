@@ -148,15 +148,26 @@ export function Spinner({ className }: { className?: string }) {
   return <Loader2 className={cx("size-5 animate-spin text-fg-subtle", className)} />;
 }
 
+/** clink mark, in mailroom's style: an outlined camera on a tile with one lit "recording" dot. */
+export function Logo({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" className={cx("size-7 shrink-0", className)} aria-hidden>
+      <rect width="32" height="32" rx="8" fill="var(--surface-3)" />
+      <g fill="none" stroke="var(--fg-muted)" strokeWidth="1.6">
+        <rect x="6" y="10" width="15" height="12" rx="2.5" />
+        <path d="M21 14.2l5-2.7v9l-5-2.7" strokeLinejoin="round" />
+        <circle cx="13.5" cy="16" r="3" />
+      </g>
+      <circle cx="9.6" cy="13.2" r="1.5" fill="var(--accent)" />
+    </svg>
+  );
+}
+
 export function Wordmark({ className }: { className?: string }) {
   return (
-    <span className={cx("inline-flex items-center gap-2 font-semibold tracking-tight", className)}>
-      <svg viewBox="0 0 32 32" className="size-6" aria-hidden>
-        <circle cx="16" cy="16" r="8.5" fill="none" stroke="var(--accent)" strokeWidth="2.5" />
-        <circle cx="16" cy="16" r="3.5" fill="var(--accent)" />
-        <circle cx="24.5" cy="7.5" r="2.5" fill="var(--live)" />
-      </svg>
-      clink
+    <span className={cx("flex items-center gap-2", className)}>
+      <Logo />
+      <span className="text-[15px] font-semibold tracking-tight">clink</span>
     </span>
   );
 }

@@ -2,66 +2,67 @@
 
 /* ---------------------------------------------------------------------------
    Design tokens. Every colour goes through these variables so the dark
-   (default) and light themes stay in lockstep. Same system as mailroom, with
-   clink's own palette: a cool cyan accent, and red reserved for "live".
+   (default) and light themes stay in lockstep. Same system and palette as mailroom.
    --------------------------------------------------------------------------- */
+/* Mailroom's palette, shared so the two apps look like one family. "live" uses
+   mailroom's danger red; everything else maps one-to-one. */
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0b0d0f;
-  --bg-subtle: #0f1214;
-  --surface: #13171a;
-  --surface-2: #191e22;
-  --surface-3: #21272c;
-  --border: #232a2f;
-  --border-strong: #323b42;
-  --fg: #e9eef1;
-  --fg-muted: #a0aab1;
-  --fg-subtle: #7f8a92;
-  --accent: #6ee7f9;
-  --accent-fg: #04252b;
-  --accent-soft: rgb(110 231 249 / 0.12);
-  --live: #ff5d6c;
-  --live-soft: rgb(255 93 108 / 0.14);
-  --danger: #f27272;
-  --danger-soft: rgb(242 114 114 / 0.12);
-  --warning: #e9b44c;
-  --warning-soft: rgb(233 180 76 / 0.12);
+  --bg: #0e0f0e;
+  --bg-subtle: #121312;
+  --surface: #161716;
+  --surface-2: #1c1d1c;
+  --surface-3: #242524;
+  --border: #262826;
+  --border-strong: #353735;
+  --fg: #ecedea;
+  --fg-muted: #a3a59f;
+  --fg-subtle: #8a8c86;
+  --accent: #b8f05a;
+  --accent-fg: #142004;
+  --accent-soft: rgb(184 240 90 / 0.12);
+  --live: #f07171;
+  --live-soft: rgb(240 113 113 / 0.14);
+  --danger: #f07171;
+  --danger-soft: rgb(240 113 113 / 0.12);
+  --warning: #e7b14a;
+  --warning-soft: rgb(231 177 74 / 0.12);
   --success: #5bd49a;
   --success-soft: rgb(91 212 154 / 0.12);
-  --ring: rgb(110 231 249 / 0.55);
-  --overlay: rgb(3 5 7 / 0.72);
-  --shadow: 0 18px 50px -14px rgb(0 0 0 / 0.65), 0 0 0 1px var(--border);
-  --glass: rgb(11 13 15 / 0.62);
+  --ring: rgb(184 240 90 / 0.55);
+  --overlay: rgb(0 0 0 / 0.6);
+  --shadow: 0 16px 48px -12px rgb(0 0 0 / 0.6), 0 0 0 1px var(--border);
+  --glass: rgb(14 15 14 / 0.72);
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #f5f7f8;
-  --bg-subtle: #eef1f3;
+  --bg: #f7f7f5;
+  --bg-subtle: #f1f1ee;
   --surface: #ffffff;
-  --surface-2: #f2f5f7;
-  --surface-3: #e6ebee;
-  --border: #dfe5e9;
-  --border-strong: #cbd4da;
-  --fg: #11171b;
-  --fg-muted: #4f5b63;
-  --fg-subtle: #66727a;
-  --accent: #0b7f92;
+  --surface-2: #f4f4f1;
+  --surface-3: #eaeae6;
+  --border: #e3e3de;
+  --border-strong: #d2d2cc;
+  --fg: #151614;
+  --fg-muted: #5a5c56;
+  --fg-subtle: #6e706a;
+  --accent: #4b7a0c;
   --accent-fg: #ffffff;
-  --accent-soft: rgb(11 127 146 / 0.1);
-  --live: #d92c3f;
-  --live-soft: rgb(217 44 63 / 0.1);
+  --accent-soft: rgb(75 122 12 / 0.1);
+  --live: #c93434;
+  --live-soft: rgb(201 52 52 / 0.08);
   --danger: #c93434;
   --danger-soft: rgb(201 52 52 / 0.08);
   --warning: #9a6400;
   --warning-soft: rgb(154 100 0 / 0.1);
   --success: #157a4a;
   --success-soft: rgb(21 122 74 / 0.1);
-  --ring: rgb(11 127 146 / 0.5);
-  --overlay: rgb(17 23 27 / 0.4);
+  --ring: rgb(75 122 12 / 0.5);
+  --overlay: rgb(20 20 18 / 0.35);
   --shadow: 0 16px 48px -16px rgb(0 0 0 / 0.18), 0 0 0 1px var(--border);
-  --glass: rgb(255 255 255 / 0.72);
+  --glass: rgb(247 247 245 / 0.78);
 }
 
 @theme inline {
@@ -128,8 +129,22 @@
     background: var(--bg);
     color: var(--fg);
     font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.45;
     -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
     font-feature-settings: "cv11", "ss01";
+  }
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
   }
   ::selection {
     background: var(--accent-soft);
