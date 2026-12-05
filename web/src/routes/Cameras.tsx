@@ -1,4 +1,4 @@
-import { BatteryLow, BatteryMedium, BatteryFull, Bell, Moon, Play, RefreshCw, Shield, ShieldOff, Thermometer, Wifi, WifiOff } from "lucide-react";
+import { BatteryLow, FileCheck2, Upload, BatteryMedium, BatteryFull, Bell, Moon, Play, RefreshCw, Shield, ShieldOff, Thermometer, Wifi, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { Badge, Button, Card, Input, Label, Notice, Spinner, Switch, cx, timeAgo } from "../components/ui";
@@ -79,16 +79,21 @@ function CameraCard({ camera, cacheBust }: { camera: Camera; cacheBust: number }
 
 function ImportToken({ onLinked }: { onLinked: () => void }) {
   const [text, setText] = useState("");
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [pasting, setPasting] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const readFile = async (file: File | undefined) => {
     if (!file) return;
+    setError(null);
     if (file.size > 64_000) {
       setError("That file is too big to be a Blink session.");
       return;
     }
     setText(await file.text());
+    setFileName(file.name);
   };
 
   const submit = async (e: FormEvent) => {
@@ -118,23 +123,66 @@ function ImportToken({ onLinked }: { onLinked: () => void }) {
   return (
     <form onSubmit={submit} className="space-y-3">
       <p className="text-sm text-fg-muted">
-        Paste a saved Blink session, such as <code className="font-mono text-[12px] text-fg">blink_session.json</code> from
-        blinkpy, Home Assistant or Blink / Live. It needs at least <code className="font-mono text-[12px] text-fg">refresh_token</code>{" "}
-        and <code className="font-mono text-[12px] text-fg">host</code>. Any password in it is ignored.
+        Use a saved Blink session, such as <code className="font-mono text-[12px] text-fg">blink_session.json</code> from
+        blinkpy, Home Assistant or Blink / Live. Any password in it is ignored.
       </p>
-      <textarea
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        rows={6}
-        spellCheck={false}
-        autoComplete="off"
-        placeholder='{"host": "rest-…immedia-semi.com", "refresh_token": "…", …}'
-        className="w-full resize-y rounded-lg border border-border bg-bg-subtle px-3 py-2 font-mono text-[12px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-ring"
-      />
-      <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-fg-muted hover:text-fg">
-        <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => void readFile(e.target.files?.[0])} />
-        <span className="rounded-md border border-border px-2 py-1">Choose file…</span>
-      </label>
+      {!pasting && (
+        <label
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            void readFile(e.dataTransfer.files?.[0]);
+          }}
+          className={cx(
+            "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-7 text-center transition-colors",
+            dragging ? "border-accent bg-accent-soft" : fileName ? "border-accent/60 bg-accent-soft" : "border-border-strong hover:border-accent hover:bg-surface-2",
+          )}
+        >
+          <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => void readFile(e.target.files?.[0])} />
+          {fileName ? (
+            <>
+              <FileCheck2 className="size-7 text-accent" />
+              <span className="text-sm font-medium">{fileName}</span>
+              <span className="text-xs text-fg-muted">Click to choose a different file</span>
+            </>
+          ) : (
+            <>
+              <Upload className="size-7 text-fg-subtle" />
+              <span className="text-sm font-medium">Choose your session file</span>
+              <span className="text-xs text-fg-muted">or drop it here</span>
+            </>
+          )}
+        </label>
+      )}
+      {pasting && (
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          rows={6}
+          autoFocus
+          spellCheck={false}
+          autoComplete="off"
+          placeholder='{"host": "rest-…immedia-semi.com", "refresh_token": "…", …}'
+          className="w-full resize-y rounded-lg border border-border bg-bg-subtle px-3 py-2 font-mono text-[12px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-ring"
+        />
+      )}
+      <button
+        type="button"
+        onClick={() => {
+          setPasting((p) => !p);
+          setText("");
+          setFileName(null);
+          setError(null);
+        }}
+        className="cursor-pointer text-xs text-fg-muted underline-offset-2 hover:text-fg hover:underline"
+      >
+        {pasting ? "Choose a file instead" : "Or paste the session text instead"}
+      </button>
       {error && <Notice>{error}</Notice>}
       <Button type="submit" variant="primary" className="w-full justify-center" busy={busy} disabled={!text.trim()}>
         Use this session
