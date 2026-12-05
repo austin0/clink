@@ -33,6 +33,15 @@ npm run build
 npx wrangler deploy        # needs Docker running, to build the bridge image
 ```
 
+### Check it answers
+
+```sh
+curl https://clink.<your-subdomain>.workers.dev/auth/state
+# {"ok":true,"signedIn":false,"hasPasskeys":false,"setupConfigured":true}
+```
+
+`setupConfigured: false` means the `SETUP_CODE` secret is missing or shorter than 16 characters.
+
 ## First visit
 
 1. Open the Worker's URL (`https://clink.<your-subdomain>.workers.dev`, or your own domain).
@@ -93,6 +102,62 @@ passkey. Your Blink link is kept.
 the bridge takes to wake, how long Blink takes to be ready, how long until the first video frame, and
 the CPU and memory used while streaming. To measure a cold start, press **Put to sleep**, then open a
 camera.
+
+## Updating and automatic deploys
+
+If you used the button, Cloudflare redeploys on every push to your copy of the repository. To pick
+up a new version, pull this repository's `main` into your copy and push. The bridge image is rebuilt
+when `container/` changes; a running bridge picks up the new image the next time it wakes.
+
+If you deployed from the command line:
+
+```sh
+git pull
+npm install
+npm run build
+npx wrangler deploy
+```
+
+To make a command-line install deploy on push as well, open the Worker in the Cloudflare dashboard,
+go to **Settings → Builds → Connect**, choose your repository, and set the build command to
+`npm run build` and the deploy command to `npx wrangler deploy`.
+
+The GitHub Actions workflow in `.github/workflows/ci.yml` only typechecks, tests and builds. It does
+not deploy.
+
+## Things to know before you rely on it
+
+- **Blink has no public API.** clink uses the same unofficial API as the Blink app, through
+  [blinkpy](https://github.com/fronzbot/blinkpy). Blink can change it at any time, and using it may
+  not be allowed by Blink's terms. Don't rely on clink as your only way to see your cameras.
+- **Blink sees Cloudflare, not your home.** Sign-in and live view come from Cloudflare's network, so
+  Blink may ask for a verification code more often, or refuse requests from data-centre addresses.
+- **Five-minute live views.** Blink ends every live view after about five minutes. clink starts a new
+  one, with a short gap.
+- **Each live view wakes the camera.** On battery cameras that costs battery, as it does in the Blink
+  app.
+- **One owner per deployment.** There are no user accounts: whoever holds a registered passkey sees
+  every camera. Add passkeys only for devices you trust.
+- **The Blink token is stored in your Cloudflare account,** in the Durable Object's storage. Anyone
+  with access to the account can read it.
+- **Workers Paid is required** for Containers. See [What it costs](../README.md#what-it-costs).
+
+## Troubleshooting
+
+| Symptom | Likely cause |
+|---|---|
+| "Finish setting up" instead of the setup form | `SETUP_CODE` is missing or shorter than 16 characters. Set it and reload. |
+| "Too many wrong setup codes" | 10 wrong codes in the last hour. Wait an hour. |
+| The passkey prompt never appears | Passkeys need HTTPS and a real hostname. `localhost` works for development; IP addresses don't. |
+| Signed out after moving to a custom domain | Passkeys belong to one hostname. Register one on the new domain (see [Your own domain](#your-own-domain)). |
+| "Blink is not linked" after it worked before | Blink revoked the token, or it couldn't be refreshed. Link Blink again. |
+| Blink keeps asking for a verification code, or refuses sign-in | Blink is challenging Cloudflare's addresses. Unlink, then link again with "Already have a Blink token?" using a session made elsewhere (for example by blinkpy at home). |
+| Live view stays on "Waking the bridge" | First start after a deploy can take a few minutes while the image is provisioned. The bridge's own logs are under **Workers & Pages → Containers** in the dashboard. |
+| Live view starts then shows "The browser rejected the video" | The browser can't play the camera's codec. Try a current Chrome, Edge, Firefox or Safari. |
+| Deploy fails with "The Docker CLI is needed" | Command-line deploys build the bridge image locally. Start Docker, or deploy with the button (Cloudflare builds it). |
+
+`npx wrangler tail` streams the Worker's live logs. The bridge's logs (Blink sign-in, live view,
+ffmpeg) are under **Workers & Pages → Containers → clink-bridge** in the Cloudflare dashboard.
 
 ## Local development
 

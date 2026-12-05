@@ -40,7 +40,9 @@ Container on your Cloudflare account. Nothing runs at home and nothing runs when
 2. Open your Worker's URL, enter the setup code, and create a passkey.
 3. Link your Blink account (email, password, then the code Blink sends you).
 
-You need the Workers Paid plan, because Containers are not on the free plan. The
+You need the Workers Paid plan, because Containers are not on the free plan. clink uses Blink's
+unofficial API, so read [Things to know](docs/self-hosting.md#things-to-know-before-you-rely-on-it)
+before relying on it. The
 **[self-hosting guide](docs/self-hosting.md)** covers custom domains, Cloudflare Access, recovery and
 local development.
 
