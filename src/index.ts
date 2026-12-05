@@ -37,6 +37,7 @@ app.use("*", async (c, next) => {
   c.header("X-Content-Type-Options", "nosniff");
   c.header("Referrer-Policy", "no-referrer");
   c.header("X-Frame-Options", "DENY");
+  c.header("Strict-Transport-Security", "max-age=31536000");
 });
 
 // --------------------------------------------------------------------- auth
@@ -115,6 +116,15 @@ app.post("/api/bridge/sleep", async (c) => {
   // Both sizes, in case INSTANCE_TYPE changed while one was awake.
   await Promise.all((["lite", "basic"] as const).map((t) => c.env.BRIDGE.getByName(t).stop()));
   return c.json({ ok: true });
+});
+
+// Belt and braces: never pass on a path that could be read as leaving /api
+// (encoded slashes, backslashes or dot segments). URL parsing already stops
+// these reaching the bridge's internal routes; this makes it explicit.
+app.use("/api/*", async (c, next) => {
+  const raw = new URL(c.req.url).pathname;
+  if (/%2f|%5c|\\|(^|\/)\.\.?(\/|$)|%2e/i.test(raw)) return c.json({ ok: false, error: "Not found." }, 404);
+  await next();
 });
 
 // Everything else under /api goes to the bridge (cameras, settings, systems,

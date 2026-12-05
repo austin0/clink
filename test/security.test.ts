@@ -145,3 +145,12 @@ describe("sign-in", () => {
     expect(res.status).toBe(401);
   });
 });
+
+describe("paths that try to leave /api are refused", () => {
+  for (const path of ["/api/..%2finternal/session", "/api/%2E%2E%2Finternal/session", "/api/x%5c..%5cinternal"]) {
+    it(path, async () => {
+      const res = await worker.fetch(new Request(`${ORIGIN}${path}`), env as unknown as Env, createExecutionContext());
+      expect(res.status).not.toBe(200);
+    });
+  }
+});
