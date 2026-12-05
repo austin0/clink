@@ -286,6 +286,11 @@ export class Bridge extends DurableObject<Env> {
     return this.env.BRIDGE.getByName("state");
   }
 
+  /** Changes with every deploy, so a bridge started before one gets replaced. */
+  private deployVersion(): string {
+    return this.env.CF_VERSION_METADATA?.id ?? "dev";
+  }
+
   private async key(): Promise<string> {
     return (await this.ctx.storage.get<string>("bridge:key")) ?? "";
   }
@@ -297,10 +302,9 @@ export class Bridge extends DurableObject<Env> {
   private async replaceIfOutdated(): Promise<void> {
     const container = this.ctx.container!;
     if (!container.running || this.liveViews > 0) return;
-    const started = await this.ctx.storage.get<string>("bridge:image");
-    if (started === container.images.base) return;
-    console.log(`Bridge image: running ${started ?? "unknown"}, current ${container.images.base}`);
-    console.log("Bridge is running an older image; restarting it on the new one");
+    const started = await this.ctx.storage.get<string>("bridge:version");
+    if (started === this.deployVersion()) return;
+    console.log(`Bridge started under deploy ${started ?? "unknown"}, now ${this.deployVersion()}; restarting it`);
     await this.syncSession(true).catch(() => undefined);
     await container.destroy();
     for (let i = 0; i < 100 && container.running; i++) await scheduler.wait(100);
@@ -312,7 +316,7 @@ export class Bridge extends DurableObject<Env> {
     let event: ColdStart | undefined;
     let t0 = 0;
     if (!container.running) {
-      await this.ctx.storage.put("bridge:image", container.images.base);
+      await this.ctx.storage.put("bridge:version", this.deployVersion());
       // A fresh random key per start: the bridge refuses any request without it.
       const key = crypto.randomUUID() + crypto.randomUUID();
       await this.ctx.storage.put("bridge:key", key);

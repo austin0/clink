@@ -1,6 +1,8 @@
 import type { Bridge } from "./bridge";
 
 export interface Env {
+  /** Set by the version_metadata binding; changes on every deploy. */
+  CF_VERSION_METADATA?: { id: string; tag?: string; timestamp?: string };
   BRIDGE: DurableObjectNamespace<Bridge>;
   ASSETS: Fetcher;
   /** One-time code that allows registering the first passkey. */

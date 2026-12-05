@@ -24,6 +24,8 @@
   // The bridge (Python + blinkpy + ffmpeg) runs in a Container owned by a Durable Object, which
   // starts it on demand and lets it sleep when idle. The same class also keeps passkeys, sessions
   // and the saved Blink session (object "state", which never starts a container).
+  // Lets a running bridge notice a new deploy and restart on the new image.
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
   "containers": [
     {
       "name": "clink-bridge",
