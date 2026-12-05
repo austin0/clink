@@ -4,10 +4,9 @@ import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from "react-
 import { Button, Dot, Spinner, Wordmark, cx } from "./components/ui";
 import { api, type AuthState, type BridgeStatus } from "./lib/api";
 import { useTheme } from "./lib/theme";
-import { Cameras } from "./routes/Cameras";
 import { SignIn, Setup } from "./routes/Gate";
-import { Live } from "./routes/Live";
 import { Settings } from "./routes/Settings";
+import { Wall } from "./routes/Wall";
 
 /** Whether the bridge container is awake: it's what costs money, so show it. */
 function BridgeIndicator() {
@@ -48,12 +47,12 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
   return (
     <div className="min-h-full">
       <header className="sticky top-0 z-30 border-b border-border bg-glass backdrop-blur-xl">
-        <div className="mx-auto flex h-14 max-w-[1240px] items-center gap-5 px-4 sm:px-6">
+        <div className="flex h-14 items-center gap-5 px-4 sm:px-5">
           <Link to="/" aria-label="clink home" className="shrink-0">
             <Wordmark />
           </Link>
           <nav className="flex items-center gap-0.5">
-            <NavLink to="/" end className={({ isActive }) => tab(isActive || pathname.startsWith("/live"))}>
+            <NavLink to="/" end className={({ isActive }) => tab(isActive || pathname.startsWith("/live") || pathname.startsWith("/c/"))}>
               Cameras
             </NavLink>
             <NavLink to="/settings" className={({ isActive }) => tab(isActive)}>
@@ -77,12 +76,13 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-[1240px] px-4 py-7 sm:px-6 sm:py-9">
+      <main>
         <Routes>
-          <Route path="/" element={<Cameras />} />
-          <Route path="/live/:id" element={<Live />} />
+          <Route path="/" element={<Wall />} />
+          <Route path="/c/:id" element={<Wall />} />
+          <Route path="/live/:id" element={<Wall />} />
           <Route path="/settings" element={<Settings />} />
-          <Route path="*" element={<Cameras />} />
+          <Route path="*" element={<Wall />} />
         </Routes>
       </main>
     </div>

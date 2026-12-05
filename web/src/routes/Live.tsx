@@ -1,24 +1,22 @@
-import { ArrowLeft, Camera as CameraIcon, Maximize2, Minimize2, RotateCcw, RotateCw, Volume2, VolumeX } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useLocation, useParams } from "react-router";
-import { Badge, Button, Dot, Notice, Panel, Segmented, Spinner, Switch, cx } from "../components/ui";
-import { api, type Camera, type CameraSettings, type Control } from "../lib/api";
+import { Camera as CameraIcon, Maximize2, Minimize2, RotateCcw, RotateCw, SlidersHorizontal, Square, Volume2, VolumeX } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Notice, Segmented, Spinner, Switch, cx } from "../components/ui";
+import { api, type CameraSettings, type Control } from "../lib/api";
 import { useLiveStream, type Phase } from "../lib/useLiveStream";
 
-const BLINK_LIMIT_S = 285;
+export const BLINK_LIMIT_S = 285;
 const STEPS: { phase: Phase[]; label: string }[] = [
   { phase: ["connecting", "reconnecting"], label: "Waking the bridge" },
   { phase: ["waking"], label: "Waking the camera" },
   { phase: ["receiving"], label: "Receiving picture" },
 ];
 
-function useNow(active: boolean) {
+export function useNow(intervalMs = 1000) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (!active) return;
-    const t = setInterval(() => setNow(Date.now()), 500);
+    const t = setInterval(() => setNow(Date.now()), intervalMs);
     return () => clearInterval(t);
-  }, [active]);
+  }, [intervalMs]);
   return now;
 }
 
@@ -28,35 +26,54 @@ function storedNumber(key: string, fallback: number) {
   return raw !== null && Number.isFinite(v) ? v : fallback;
 }
 
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+export const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
-export function Live() {
-  const { id = "" } = useParams();
-  const location = useLocation();
-  const passed = (location.state as { name?: string } | null)?.name;
-  const [looked, setLooked] = useState<string | null>(null);
-  const name = passed ?? looked ?? "Live view";
-  // Opened from a link or bookmark: get the name from the (cached) camera list.
-  useEffect(() => {
-    if (passed) return;
-    api<{ cameras: Camera[] }>("/api/cameras").then(
-      (r) => {
-        const c = r.cameras.find((x) => x.id === id);
-        if (c) setLooked(c.display_name || c.name);
-      },
-      () => undefined,
-    );
-  }, [passed, id]);
+/** CCTV-style corner marks around the picture. */
+export function Brackets() {
+  const c = "absolute size-5 border-white/35";
+  return (
+    <div className="pointer-events-none absolute inset-3" aria-hidden>
+      <span className={cx(c, "left-0 top-0 border-l-2 border-t-2 rounded-tl-md")} />
+      <span className={cx(c, "right-0 top-0 border-r-2 border-t-2 rounded-tr-md")} />
+      <span className={cx(c, "bottom-0 left-0 border-b-2 border-l-2 rounded-bl-md")} />
+      <span className={cx(c, "bottom-0 right-0 border-b-2 border-r-2 rounded-br-md")} />
+    </div>
+  );
+}
+
+/** The on-screen display: camera name and status on the left, a ticking clock on the right. */
+export function Osd({ name, status }: { name: string; status: ReactNode }) {
+  const now = useNow();
+  const d = new Date(now);
+  return (
+    <div className="pointer-events-none absolute inset-x-5 top-5 flex sm:inset-x-6 sm:top-6 items-start justify-between gap-4 font-mono text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.8)]">
+      <div className="min-w-0">
+        <div className="truncate text-[12px] font-semibold uppercase tracking-[0.14em] sm:text-[13px]">{name}</div>
+        <div className="mt-1.5 flex items-center gap-2 text-[11px] uppercase tracking-[0.12em] text-white/75">{status}</div>
+      </div>
+      <div className="shrink-0 text-right">
+        <div className="tabular text-[13px] font-semibold tracking-wider">{d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</div>
+        <div className="tabular mt-1.5 hidden text-[11px] uppercase tracking-[0.12em] text-white/70 sm:block">{d.toLocaleDateString([], { day: "2-digit", month: "short", year: "numeric" })}</div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The live picture for one camera, with its controls. Mount it with key={id}
+ * so switching cameras starts a fresh stream.
+ */
+export function LiveStage({ id, name, onStop, stageRef }: { id: string; name: string; onStop: () => void; stageRef: RefObject<HTMLDivElement | null> }) {
   const video = useRef<HTMLVideoElement>(null);
-  const stage = useRef<HTMLDivElement>(null);
   const live = useLiveStream(id, video);
   const [muted, setMuted] = useState(() => localStorage.getItem("clink.muted") === "1");
   const [brightness, setBrightness] = useState(() => storedNumber(`clink.brightness.${id}`, 1));
   const [contrast, setContrast] = useState(() => storedNumber(`clink.contrast.${id}`, 1));
   const [sharp, setSharp] = useState(() => localStorage.getItem(`clink.sharp.${id}`) === "1");
+  const [tools, setTools] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const isLive = live.phase === "live";
-  const now = useNow(isLive);
+  const now = useNow(500);
 
   useEffect(() => {
     if (video.current) video.current.muted = muted;
@@ -75,8 +92,17 @@ export function Live() {
 
   const toggleFullscreen = () => {
     if (document.fullscreenElement) void document.exitFullscreen();
-    else void stage.current?.requestFullscreen();
+    else void stageRef.current?.requestFullscreen();
   };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest("input, textarea, select")) return;
+      if (e.key === "f" || e.key === "F") toggleFullscreen();
+      if (e.key === "m" || e.key === "M") setMuted((m) => !m);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   const snapshot = () => {
     const v = video.current;
@@ -102,151 +128,121 @@ export function Live() {
   const filter = `brightness(${brightness}) contrast(${contrast})${sharp ? " url(#clink-sharpen)" : ""}`;
   const loading = !isLive && live.phase !== "error" && live.phase !== "ended";
   const adjusted = brightness !== 1 || contrast !== 1 || sharp;
+  const current = STEPS.findIndex((s) => s.phase.includes(live.phase));
 
   return (
-    <div className="animate-fade-in">
+    <div className="group/stage absolute inset-0">
       <svg width="0" height="0" className="absolute" aria-hidden>
         <filter id="clink-sharpen">
           <feConvolveMatrix order="3" kernelMatrix="0 -0.5 0 -0.5 3 -0.5 0 -0.5 0" preserveAlpha="true" />
         </filter>
       </svg>
+      <video ref={video} className="live-video size-full object-contain" style={{ filter }} playsInline autoPlay muted={muted} />
 
-      <div className="mb-5 flex items-center gap-3">
-        <Link to="/" className="inline-flex size-8 items-center justify-center rounded-md border border-border text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg" aria-label="Back to cameras">
-          <ArrowLeft className="size-4" />
-        </Link>
-        <h1 className="truncate text-[20px] font-semibold tracking-tight">{name}</h1>
-        {isLive ? (
-          <Badge tone="live" className="font-semibold tracking-wide">
-            <Dot tone="live" pulse /> LIVE
-          </Badge>
-        ) : loading ? (
-          <Badge>Connecting</Badge>
-        ) : null}
-      </div>
+      <Brackets />
+      <Osd
+        name={name}
+        status={
+          isLive ? (
+            <>
+              <span className="inline-flex items-center gap-1.5 rounded-sm bg-live px-1.5 py-px font-semibold text-white">
+                <span className="size-1.5 animate-pulse rounded-full bg-white" /> Live
+              </span>
+              <span className="tabular">{clock(remaining)} left</span>
+            </>
+          ) : loading ? (
+            <span>Connecting…</span>
+          ) : (
+            <span>Stopped</span>
+          )
+        }
+      />
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
-        {/* ------------------------------------------------------------ stage */}
-        <div
-          ref={stage}
-          className={cx("group relative self-start overflow-hidden bg-black", fullscreen ? "h-full w-full" : "aspect-video rounded-xl border border-border shadow-[var(--shadow)]")}
-        >
-          <video ref={video} className="live-video size-full object-contain" style={{ filter }} playsInline autoPlay muted={muted} />
-
-          {loading && (
-            <div className="absolute inset-0 flex items-center justify-center bg-black/65 backdrop-blur-sm">
-              <ol className="w-60 animate-rise-in space-y-3">
-                {STEPS.map((step, i) => {
-                  const current = STEPS.findIndex((s) => s.phase.includes(live.phase));
-                  const done = i < current;
-                  const active = i === current;
-                  return (
-                    <li key={step.label} className={cx("flex items-center gap-3 text-[13px]", done ? "text-white/50" : active ? "text-white" : "text-white/30")}>
-                      {active ? (
-                        <Spinner className="text-white" />
-                      ) : (
-                        <span className={cx("flex size-4 items-center justify-center rounded-full border", done ? "border-accent bg-accent" : "border-white/25")} />
-                      )}
-                      {step.label}
-                    </li>
-                  );
-                })}
-              </ol>
-              {live.message && <p className="absolute inset-x-0 bottom-6 px-6 text-center text-[12px] text-white/55">{live.message}</p>}
-            </div>
-          )}
-
-          {(live.phase === "error" || live.phase === "ended") && (
-            <div className="absolute inset-0 flex items-center justify-center bg-black/75">
-              <div className="max-w-sm px-6 text-center">
-                <p className="text-[14px] text-white">{live.message}</p>
-                {live.retryable && (
-                  <Button variant="primary" className="mt-4" onClick={live.retry} icon={<RotateCw />}>
-                    Try again
-                  </Button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* bottom control bar */}
-          <div className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-gradient-to-t from-black/70 to-transparent px-3 pb-3 pt-10 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
-            {isLive && <span className="tabular mr-auto font-mono text-[12px] text-white/80">{clock(remaining)} left</span>}
-            {!isLive && <span className="mr-auto" />}
-            {live.audioAvailable && (
-              <StageButton label={muted ? "Unmute" : "Mute"} onClick={() => setMuted((m) => !m)}>
-                {muted ? <VolumeX /> : <Volume2 />}
-              </StageButton>
-            )}
-            <StageButton label="Save a snapshot" onClick={snapshot} disabled={!isLive}>
-              <CameraIcon />
-            </StageButton>
-            <StageButton label={fullscreen ? "Exit full screen" : "Full screen"} onClick={toggleFullscreen}>
-              {fullscreen ? <Minimize2 /> : <Maximize2 />}
-            </StageButton>
-          </div>
-          {isLive && (
-            <div className="absolute inset-x-0 bottom-0 h-0.5 bg-white/10">
-              <div className="h-full bg-live transition-[width] duration-500" style={{ width: `${(remaining / BLINK_LIMIT_S) * 100}%` }} />
-            </div>
-          )}
+      {loading && (
+        <div className="absolute inset-0 flex items-center justify-center bg-black/55 backdrop-blur-[2px]">
+          <ol className="w-56 space-y-3 font-mono text-[12px] uppercase tracking-[0.1em]">
+            {STEPS.map((step, i) => (
+              <li key={step.label} className={cx("flex items-center gap-3", i < current ? "text-white/45" : i === current ? "text-white" : "text-white/25")}>
+                {i === current ? <Spinner className="text-white" /> : <span className={cx("size-4 rounded-full border", i < current ? "border-accent bg-accent" : "border-white/25")} />}
+                {step.label}
+              </li>
+            ))}
+          </ol>
+          {live.message && <p className="absolute inset-x-0 bottom-16 px-6 text-center text-[12px] text-white/55">{live.message}</p>}
         </div>
+      )}
 
-        {/* ------------------------------------------------------------ side */}
-        <aside className="space-y-4">
-          <Panel title="Stream">
-            <div className="px-4 py-3.5">
-              <div className="flex items-baseline justify-between">
-                <span className={cx("tabular font-mono text-[26px] font-semibold tracking-tight", !isLive && "text-fg-subtle")}>{isLive ? clock(remaining) : "0:00"}</span>
-                <span className="text-[12px] text-fg-muted">{isLive ? "until Blink ends it" : loading ? "starting…" : "stopped"}</span>
-              </div>
-              <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-surface-3">
-                <div className="h-full rounded-full bg-live transition-[width] duration-500" style={{ width: isLive ? `${(remaining / BLINK_LIMIT_S) * 100}%` : "0%" }} />
-              </div>
-              <p className="mt-3 text-[12px] leading-relaxed text-fg-subtle">
-                Blink ends every live view after about five minutes. clink starts a new one straight away. Leaving this page stops the stream.
-              </p>
-            </div>
-          </Panel>
+      {(live.phase === "error" || live.phase === "ended") && (
+        <div className="absolute inset-0 flex items-center justify-center bg-black/75">
+          <div className="max-w-sm px-6 text-center">
+            <p className="text-[14px] text-white">{live.message}</p>
+            {live.retryable && (
+              <button onClick={live.retry} className="mt-4 inline-flex h-9 cursor-pointer items-center gap-2 rounded-full bg-white px-4 text-[13px] font-semibold text-black hover:bg-white/90">
+                <RotateCw className="size-4" /> Try again
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
-          <Panel
-            title="Picture"
-            actions={
-              adjusted && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon={<RotateCcw />}
-                  onClick={() => {
-                    setBrightness(1);
-                    setContrast(1);
-                    setSharp(false);
-                  }}
-                >
-                  Reset
-                </Button>
-              )
-            }
-          >
-            <div className="space-y-4 px-4 py-4">
-              <Slider label="Brightness" value={brightness} min={0.5} max={2.5} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={setBrightness} />
-              <Slider label="Contrast" value={contrast} min={0.5} max={2} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={setContrast} />
-              <div className="flex items-center justify-between text-[13px]">
-                Sharpen
-                <Switch label="Sharpen" checked={sharp} onChange={setSharp} />
-              </div>
-              <p className="text-[12px] text-fg-subtle">Only changes how it looks here, not the camera. Saved per camera on this device.</p>
-            </div>
-          </Panel>
-
-          <CameraOptions id={id} ready={isLive} />
-        </aside>
+      {/* control bar */}
+      <div className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-gradient-to-t from-black/75 to-transparent px-4 pb-4 pt-14 opacity-100 transition-opacity sm:opacity-0 sm:group-hover/stage:opacity-100 sm:group-focus-within/stage:opacity-100">
+        <button onClick={onStop} className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg bg-white/10 px-3 text-[13px] font-medium text-white backdrop-blur-md hover:bg-white/25" title="Stop (Esc)">
+          <Square className="size-3.5 fill-current" /> Stop
+        </button>
+        <span className="mr-auto" />
+        {live.audioAvailable && (
+          <StageButton label={muted ? "Unmute (M)" : "Mute (M)"} onClick={() => setMuted((m) => !m)}>
+            {muted ? <VolumeX /> : <Volume2 />}
+          </StageButton>
+        )}
+        <StageButton label="Picture" onClick={() => setTools((t) => !t)} active={tools || adjusted}>
+          <SlidersHorizontal />
+        </StageButton>
+        <StageButton label="Save a snapshot" onClick={snapshot} disabled={!isLive}>
+          <CameraIcon />
+        </StageButton>
+        <StageButton label={fullscreen ? "Exit full screen (F)" : "Full screen (F)"} onClick={toggleFullscreen}>
+          {fullscreen ? <Minimize2 /> : <Maximize2 />}
+        </StageButton>
       </div>
+      {isLive && (
+        <div className="absolute inset-x-0 bottom-0 h-[3px] bg-white/10">
+          <div className="h-full bg-live transition-[width] duration-500" style={{ width: `${(remaining / BLINK_LIMIT_S) * 100}%` }} />
+        </div>
+      )}
+
+      {tools && (
+        <div className="absolute bottom-16 right-4 w-64 animate-rise-in space-y-4 rounded-xl border border-white/10 bg-black/75 p-4 text-white backdrop-blur-xl">
+          <div className="flex items-center justify-between">
+            <span className="text-[13px] font-medium">Picture</span>
+            {adjusted && (
+              <button
+                className="inline-flex cursor-pointer items-center gap-1 text-[12px] text-white/60 hover:text-white"
+                onClick={() => {
+                  setBrightness(1);
+                  setContrast(1);
+                  setSharp(false);
+                }}
+              >
+                <RotateCcw className="size-3" /> Reset
+              </button>
+            )}
+          </div>
+          <Slider dark label="Brightness" value={brightness} min={0.5} max={2.5} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={setBrightness} />
+          <Slider dark label="Contrast" value={contrast} min={0.5} max={2} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={setContrast} />
+          <div className="flex items-center justify-between text-[13px]">
+            Sharpen
+            <Switch label="Sharpen" checked={sharp} onChange={setSharp} />
+          </div>
+          <p className="text-[11.5px] text-white/50">Only changes how it looks on this device.</p>
+        </div>
+      )}
     </div>
   );
 }
 
-function StageButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
+function StageButton({ label, onClick, disabled, active, children }: { label: string; onClick: () => void; disabled?: boolean; active?: boolean; children: ReactNode }) {
   return (
     <button
       type="button"
@@ -254,19 +250,22 @@ function StageButton({ label, onClick, disabled, children }: { label: string; on
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex size-9 cursor-pointer items-center justify-center rounded-lg bg-white/10 text-white backdrop-blur-md transition-colors hover:bg-white/25 disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-4"
+      className={cx(
+        "inline-flex size-9 cursor-pointer items-center justify-center rounded-lg text-white backdrop-blur-md transition-colors disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-4",
+        active ? "bg-white/30" : "bg-white/10 hover:bg-white/25",
+      )}
     >
       {children}
     </button>
   );
 }
 
-function Slider({ label, value, min, max, step, format, onChange, onCommit, disabled }: { label: string; value: number; min: number; max: number; step: number; format: (v: number) => string; onChange: (v: number) => void; onCommit?: (v: number) => void; disabled?: boolean }) {
+function Slider({ label, value, min, max, step, format, onChange, onCommit, disabled, dark }: { label: string; value: number; min: number; max: number; step: number; format: (v: number) => string; onChange: (v: number) => void; onCommit?: (v: number) => void; disabled?: boolean; dark?: boolean }) {
   return (
     <label className={cx("block text-[13px]", disabled && "opacity-50")}>
       <span className="flex justify-between">
         {label}
-        <span className="tabular font-mono text-[12px] text-fg-muted">{format(value)}</span>
+        <span className={cx("tabular font-mono text-[12px]", dark ? "text-white/60" : "text-fg-muted")}>{format(value)}</span>
       </span>
       <input
         type="range"
@@ -284,16 +283,16 @@ function Slider({ label, value, min, max, step, format, onChange, onCommit, disa
   );
 }
 
-/** The camera's own settings, from Blink. Loaded once the stream is up, as the bridge is awake then. */
-function CameraOptions({ id, ready }: { id: string; ready: boolean }) {
+/** The camera's own settings, from Blink. Only loaded while live, when the bridge is awake anyway. */
+export function CameraOptions({ id }: { id: string }) {
   const [settings, setSettings] = useState<CameraSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!ready || settings) return;
+    setSettings(null);
     api<CameraSettings>(`/api/cameras/${encodeURIComponent(id)}/settings`).then(setSettings, (e) => setError((e as Error).message));
-  }, [ready, id, settings]);
+  }, [id]);
 
   const change = async (control: Control, value: unknown) => {
     setSaving(control.id);
@@ -310,25 +309,23 @@ function CameraOptions({ id, ready }: { id: string; ready: boolean }) {
   };
 
   return (
-    <Panel title="Camera" description={settings?.editable === false ? undefined : "Saved to the camera through Blink."}>
-      <div className="px-4 py-4">
-        {error && (
-          <div className="mb-3">
-            <Notice tone="warning">{error}</Notice>
-          </div>
-        )}
-        {!settings ? (
-          <p className="flex items-center gap-2 text-[12.5px] text-fg-muted">{ready ? <><Spinner /> Loading…</> : "Available once the stream starts."}</p>
-        ) : (
-          <div className="space-y-4">
-            {settings.note && <p className="text-[12px] text-fg-subtle">{settings.note}</p>}
-            {settings.controls.map((c) => (
-              <ControlInput key={c.id} control={c} disabled={!settings.editable || saving === c.id} onChange={(v) => change(c, v)} />
-            ))}
-          </div>
-        )}
-      </div>
-    </Panel>
+    <div className="space-y-4">
+      {error && <Notice tone="warning">{error}</Notice>}
+      {!settings ? (
+        !error && (
+          <p className="flex items-center gap-2 text-[12.5px] text-fg-muted">
+            <Spinner /> Asking Blink…
+          </p>
+        )
+      ) : (
+        <>
+          {settings.note && <p className="text-[12px] text-fg-subtle">{settings.note}</p>}
+          {settings.controls.map((c) => (
+            <ControlInput key={c.id} control={c} disabled={!settings.editable || saving === c.id} onChange={(v) => change(c, v)} />
+          ))}
+        </>
+      )}
+    </div>
   );
 }
 

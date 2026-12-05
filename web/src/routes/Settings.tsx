@@ -233,7 +233,7 @@ function Appearance() {
 
 export function Settings() {
   return (
-    <div className="mx-auto max-w-3xl animate-fade-in">
+    <div className="mx-auto max-w-3xl animate-fade-in px-4 py-7 sm:px-6 sm:py-10">
       <PageHeader
         eyebrow={
           <>
