@@ -381,7 +381,7 @@ function ControlInput({ control, disabled, onChange }: { control: Control; disab
   return (
     <div className="flex items-center justify-between gap-3 text-[13px]">
       <span className="text-fg-muted">{control.label}</span>
-      <span className="truncate">{String(control.value ?? "—")}</span>
+      <span className="truncate capitalize">{typeof control.value === "boolean" ? (control.value ? "On" : "Off") : String(control.value ?? "—")}</span>
     </div>
   );
 }

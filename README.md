@@ -16,6 +16,13 @@
   <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/austin0/clink"><img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare"></a>
 </p>
 
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/wall-light.webp">
+  <img src="docs/images/wall.webp" alt="The clink camera wall: the selected camera full size with a CCTV-style overlay and a Watch live button, and the other cameras in a numbered rail on the right." width="100%">
+</picture>
+
+<p align="center"><sub>Illustrated camera scenes, not real footage.</sub></p>
+
 Blink has no public API and no local video stream. clink signs in to your Blink account the way the
 Blink app does, opens Blink's own live-view relay, and plays it in your browser, all from a Worker and a
 Container on your Cloudflare account. Nothing runs at home and nothing runs when you aren't watching.
@@ -26,8 +33,10 @@ Container on your Cloudflare account. Nothing runs at home and nothing runs when
 |---|---|
 | **Live view** | Full-quality H.264 with camera audio, about half a second behind real time. No re-encoding. |
 | **Picture tools** | Brightness, contrast and sharpening per camera, snapshots, full screen. |
+| **Camera settings** | Night vision, IR intensity, motion sensitivity, clip length and more, saved to the camera through Blink. |
 | **Five-minute limit handled** | Blink ends every live view after about five minutes; clink starts a new one for you. |
-| **Cameras at a glance** | Latest thumbnail, battery, Wi-Fi, temperature and last motion for every camera. |
+| **Camera wall** | The selected camera full size, plays live in place, with the rest in a numbered rail. Keyboard: 1–9 pick, Enter watch, Esc stop, F full screen, M mute. |
+| **Cameras at a glance** | Latest snapshot, battery, Wi-Fi, temperature and last motion for every camera. |
 | **Arm and disarm** | Each Blink system, from the dashboard. |
 | **Passkeys only** | No passwords. Sign in with Face ID, Touch ID, Windows Hello or a security key. |
 | **Scale to zero** | The bridge wakes when you open a camera and sleeps a few minutes after you stop. The camera list and thumbnails are cached, so just opening the dashboard doesn't wake it. |
