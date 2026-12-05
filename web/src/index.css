@@ -1,0 +1,152 @@
+@import "tailwindcss";
+
+/* ---------------------------------------------------------------------------
+   Design tokens. Every colour goes through these variables so the dark
+   (default) and light themes stay in lockstep. Same system as mailroom, with
+   clink's own palette: a cool cyan accent, and red reserved for "live".
+   --------------------------------------------------------------------------- */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b0d0f;
+  --bg-subtle: #0f1214;
+  --surface: #13171a;
+  --surface-2: #191e22;
+  --surface-3: #21272c;
+  --border: #232a2f;
+  --border-strong: #323b42;
+  --fg: #e9eef1;
+  --fg-muted: #a0aab1;
+  --fg-subtle: #7f8a92;
+  --accent: #6ee7f9;
+  --accent-fg: #04252b;
+  --accent-soft: rgb(110 231 249 / 0.12);
+  --live: #ff5d6c;
+  --live-soft: rgb(255 93 108 / 0.14);
+  --danger: #f27272;
+  --danger-soft: rgb(242 114 114 / 0.12);
+  --warning: #e9b44c;
+  --warning-soft: rgb(233 180 76 / 0.12);
+  --success: #5bd49a;
+  --success-soft: rgb(91 212 154 / 0.12);
+  --ring: rgb(110 231 249 / 0.55);
+  --overlay: rgb(3 5 7 / 0.72);
+  --shadow: 0 18px 50px -14px rgb(0 0 0 / 0.65), 0 0 0 1px var(--border);
+  --glass: rgb(11 13 15 / 0.62);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f7f8;
+  --bg-subtle: #eef1f3;
+  --surface: #ffffff;
+  --surface-2: #f2f5f7;
+  --surface-3: #e6ebee;
+  --border: #dfe5e9;
+  --border-strong: #cbd4da;
+  --fg: #11171b;
+  --fg-muted: #4f5b63;
+  --fg-subtle: #66727a;
+  --accent: #0b7f92;
+  --accent-fg: #ffffff;
+  --accent-soft: rgb(11 127 146 / 0.1);
+  --live: #d92c3f;
+  --live-soft: rgb(217 44 63 / 0.1);
+  --danger: #c93434;
+  --danger-soft: rgb(201 52 52 / 0.08);
+  --warning: #9a6400;
+  --warning-soft: rgb(154 100 0 / 0.1);
+  --success: #157a4a;
+  --success-soft: rgb(21 122 74 / 0.1);
+  --ring: rgb(11 127 146 / 0.5);
+  --overlay: rgb(17 23 27 / 0.4);
+  --shadow: 0 16px 48px -16px rgb(0 0 0 / 0.18), 0 0 0 1px var(--border);
+  --glass: rgb(255 255 255 / 0.72);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg-subtle: var(--bg-subtle);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-live: var(--live);
+  --color-live-soft: var(--live-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-ring: var(--ring);
+  --color-glass: var(--glass);
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 18px;
+  --animate-fade-in: fade-in 160ms ease-out;
+  --animate-rise-in: rise-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
+  --animate-pulse-live: pulse-live 1.8s ease-in-out infinite;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.99); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes shimmer {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}
+@keyframes pulse-live {
+  0%, 100% { box-shadow: 0 0 0 0 var(--live-soft); }
+  50% { box-shadow: 0 0 0 6px transparent; }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+  ::selection {
+    background: var(--accent-soft);
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* The live picture: brightness/contrast/sharpness are applied with a filter. */
+.live-video {
+  background: #000;
+}

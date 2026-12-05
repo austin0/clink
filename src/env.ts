@@ -1,0 +1,12 @@
+import type { Bridge } from "./bridge";
+
+export interface Env {
+  BRIDGE: DurableObjectNamespace<Bridge>;
+  ASSETS: Fetcher;
+  /** One-time code that allows registering the first passkey. */
+  SETUP_CODE?: string;
+  /** Recovery: set to a new value to wipe all passkeys and sessions. */
+  RESET_PASSKEYS?: string;
+  INSTANCE_TYPE?: string;
+  IDLE_MINUTES?: string;
+}

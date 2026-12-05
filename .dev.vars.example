@@ -1,0 +1,7 @@
+# Copy to .dev.vars for local development. In production these are Worker secrets
+# (wrangler secret put <NAME>); the Deploy to Cloudflare button asks for them.
+
+# One-time code for registering the first passkey. Anyone who has it can claim an empty
+# deployment, so use a long random string (for example: openssl rand -base64 24) and keep it
+# private. Once a passkey exists it is no longer accepted.
+SETUP_CODE=
