@@ -77,7 +77,74 @@ function CameraCard({ camera, cacheBust }: { camera: Camera; cacheBust: number }
   );
 }
 
+function ImportToken({ onLinked }: { onLinked: () => void }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const readFile = async (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > 64_000) {
+      setError("That file is too big to be a Blink session.");
+      return;
+    }
+    setText(await file.text());
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    let session: unknown;
+    try {
+      session = JSON.parse(text);
+    } catch {
+      setError("That isn't valid JSON.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await api<{ status: string; message?: string }>("/api/blink/import", { json: { session } });
+      if (res.status === "ready") {
+        setText("");
+        onLinked();
+      } else setError(res.message ?? "Blink did not accept that session.");
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      <p className="text-sm text-fg-muted">
+        Paste a saved Blink session, such as <code className="font-mono text-[12px] text-fg">blink_session.json</code> from
+        blinkpy, Home Assistant or Blink / Live. It needs at least <code className="font-mono text-[12px] text-fg">refresh_token</code>{" "}
+        and <code className="font-mono text-[12px] text-fg">host</code>. Any password in it is ignored.
+      </p>
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        rows={6}
+        spellCheck={false}
+        autoComplete="off"
+        placeholder='{"host": "rest-…immedia-semi.com", "refresh_token": "…", …}'
+        className="w-full resize-y rounded-lg border border-border bg-bg-subtle px-3 py-2 font-mono text-[12px] text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-ring"
+      />
+      <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-fg-muted hover:text-fg">
+        <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => void readFile(e.target.files?.[0])} />
+        <span className="rounded-md border border-border px-2 py-1">Choose file…</span>
+      </label>
+      {error && <Notice>{error}</Notice>}
+      <Button type="submit" variant="primary" className="w-full justify-center" busy={busy} disabled={!text.trim()}>
+        Use this session
+      </Button>
+    </form>
+  );
+}
+
 function LinkBlink({ onLinked }: { onLinked: () => void }) {
+  const [mode, setMode] = useState<"password" | "token">("password");
   const [step, setStep] = useState<"login" | "code">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -109,6 +176,12 @@ function LinkBlink({ onLinked }: { onLinked: () => void }) {
     <div className="mx-auto max-w-md animate-rise-in py-10">
       <Card className="p-6">
         <h2 className="text-lg font-semibold">Link your Blink account</h2>
+        {mode === "token" ? (
+          <div className="mt-4">
+            <ImportToken onLinked={onLinked} />
+          </div>
+        ) : (
+        <>
         <p className="mt-1 text-sm text-fg-muted">
           {step === "login"
             ? "Sign in once. Your password goes straight to Blink and is never stored; clink keeps only Blink's sign-in token."
@@ -137,7 +210,21 @@ function LinkBlink({ onLinked }: { onLinked: () => void }) {
             {step === "login" ? "Continue" : "Verify"}
           </Button>
         </form>
-        <p className="mt-4 text-xs text-fg-subtle">The first request wakes the bridge, which can take a few seconds.</p>
+        </>
+        )}
+        <div className="mt-5 border-t border-border pt-4">
+          <button
+            type="button"
+            onClick={() => {
+              setMode((m) => (m === "password" ? "token" : "password"));
+              setError(null);
+            }}
+            className="cursor-pointer text-sm font-medium text-accent hover:underline"
+          >
+            {mode === "password" ? "Already have a Blink token?" : "Sign in with email and password instead"}
+          </button>
+        </div>
+        <p className="mt-3 text-xs text-fg-subtle">The first request wakes the bridge, which can take a few seconds.</p>
       </Card>
     </div>
   );

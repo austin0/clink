@@ -265,6 +265,10 @@ export class Bridge extends DurableObject<Env> {
       await this.state().putBlinkSession(null);
       await this.state().clearCache();
     }
+    // A new Blink link: save it now, so it survives the container sleeping.
+    if (/^\/api\/blink\/(login|verify|import)$/.test(url.pathname) && response.ok) {
+      this.ctx.waitUntil(this.syncSession(true).catch(() => undefined));
+    }
     return response;
   }
 

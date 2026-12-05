@@ -101,6 +101,44 @@ class BlinkManager:
             self.last_error = _short_error(exc)
             LOGGER.warning("Blink session could not be restored: %s", exc)
 
+    async def import_session(self, data: Any) -> dict[str, Any]:
+        """Adopt a saved blinkpy session (for example blink_session.json).
+
+        For people who already have a Blink token (from blinkpy, Home Assistant
+        or an earlier bridge) and can't or don't want to sign in again.
+        """
+
+        if not isinstance(data, dict):
+            return {"status": "error", "message": "Paste the session as a JSON object."}
+        if not data.get("refresh_token") or not data.get("host"):
+            return {
+                "status": "error",
+                "message": "That doesn't look like a Blink session: it needs refresh_token and host.",
+            }
+        allowed = {
+            "account_id", "client_id", "device_id", "expiration_date", "expires_in",
+            "hardware_id", "host", "refresh_token", "region_id", "token", "uid",
+            "user_id", "username",
+        }
+        clean = {k: v for k, v in data.items() if k in allowed}
+        async with self._login_lock:
+            await self._discard_pending()
+            try:
+                blink = self._new_blink(clean)
+                ok = await asyncio.wait_for(blink.start(), timeout=75)
+                if not ok:
+                    raise RuntimeError("Blink did not accept this session.")
+            except BlinkTwoFARequiredError:
+                return {"status": "error", "message": "Blink wants a fresh sign-in for this session."}
+            except asyncio.TimeoutError:
+                return {"status": "error", "message": "Blink took too long to answer. Try again."}
+            except Exception as exc:  # noqa: BLE001 - bad token/network/format
+                LOGGER.warning("Imported Blink session was not accepted: %s", type(exc).__name__)
+                return {"status": "error", "message": "Blink did not accept this session. It may have expired."}
+            await self._adopt(blink)
+        LOGGER.info("Blink session imported")
+        return {"status": "ready"}
+
     def _new_blink(self, login_data: dict[str, Any]) -> Blink:
         if self.http is None:
             raise RuntimeError("HTTP session is not ready")

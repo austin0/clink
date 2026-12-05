@@ -194,6 +194,14 @@ async def blink_verify(request: web.Request) -> web.Response:
     return web.json_response(result, status=200 if result["status"] != "error" else 400)
 
 
+async def blink_import(request: web.Request) -> web.Response:
+    payload = await _json_body(request)
+    if payload is None:
+        return web.json_response({"status": "error", "message": "Send a JSON object."}, status=400)
+    result = await _bridge().manager.import_session(payload.get("session"))
+    return web.json_response(result, status=200 if result["status"] != "error" else 400)
+
+
 async def blink_logout(request: web.Request) -> web.Response:
     await _bridge().live.close()
     await _bridge().manager.reset()
@@ -354,6 +362,7 @@ def create_app() -> web.Application:
     r.add_get("/api/blink", blink_status)
     r.add_post("/api/blink/login", blink_login)
     r.add_post("/api/blink/verify", blink_verify)
+    r.add_post("/api/blink/import", blink_import)
     r.add_post("/api/blink/logout", blink_logout)
     r.add_get("/api/live/{camera_id}", live_ws)
     r.add_post("/api/live/{camera_id}/stop", live_stop)
