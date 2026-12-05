@@ -1,0 +1,40 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "clink",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  // Secrets (see .dev.vars.example): SETUP_CODE is required to register the first passkey.
+  "vars": {
+    // Container size for the bridge: "lite" (1/16 vCPU, 256 MiB) or "basic" (1/4 vCPU, 1 GiB).
+    "INSTANCE_TYPE": "basic",
+    // Minutes the bridge stays awake after the last request or live view ends.
+    "IDLE_MINUTES": "3"
+  },
+  // Dashboard SPA, built from web/ into web/dist. Everything that touches cameras goes to the Worker
+  // first, which checks the passkey session before anything reaches the bridge.
+  "assets": {
+    "directory": "./web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/auth/*"]
+  },
+  // Version preview URLs would serve old builds on extra hostnames; there is no need for them.
+  "preview_urls": false,
+  // The bridge (Python + blinkpy + ffmpeg) runs in a Container owned by a Durable Object, which
+  // starts it on demand and lets it sleep when idle. The same class also keeps passkeys, sessions
+  // and the saved Blink session (object "state", which never starts a container).
+  "containers": [
+    {
+      "name": "clink-bridge",
+      "class_name": "Bridge",
+      "scheduling_policy": "durable_object",
+      "images": { "base": { "dockerfile": "./container/Dockerfile", "build_context": "./container" } },
+      "observability": { "enabled": true, "logs": { "enabled": true } }
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "BRIDGE", "class_name": "Bridge" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Bridge"] }]
+}

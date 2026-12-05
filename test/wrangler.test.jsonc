@@ -1,0 +1,10 @@
+// Test-only config: the Worker and its Durable Object without the container or assets.
+// The tests cover auth and routing; they never start the bridge.
+{
+  "name": "clink-test",
+  "main": "../src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "vars": { "INSTANCE_TYPE": "basic", "IDLE_MINUTES": "3" },
+  "durable_objects": { "bindings": [{ "name": "BRIDGE", "class_name": "Bridge" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Bridge"] }]
+}

@@ -1,0 +1,16 @@
+node_modules/
+web/node_modules/
+web/dist/
+dist/
+.wrangler/
+.dev.vars
+.prod.vars
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+*.log
+.DS_Store
+*.tsbuildinfo
