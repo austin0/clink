@@ -1,7 +1,8 @@
-import { Fingerprint, Gauge, Link2Off, Plus, Power, Trash2 } from "lucide-react";
+import { Fingerprint, Link2Off, Monitor, Moon, Plus, Power, RefreshCw, Settings as SettingsIcon, Sun, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { Badge, Button, Notice, Section, Spinner, cx, timeAgo } from "../components/ui";
-import { api, type BlinkStatus, type BridgeStatus, type Passkey, type PerfResults } from "../lib/api";
+import { useTheme } from "../lib/theme";
+import { Badge, Button, Dot, Notice, PageHeader, Panel, Row, Segmented, Skeleton, Spinner, timeAgo } from "../components/ui";
+import { api, type BlinkStatus, type BridgeStatus, type Passkey } from "../lib/api";
 import { passkeyErrorMessage, registerPasskey } from "../lib/passkeys";
 
 function Passkeys() {
@@ -25,11 +26,12 @@ function Passkeys() {
       setBusy(null);
     }
   };
-  const remove = async (id: string) => {
-    setBusy(id);
+  const remove = async (k: Passkey) => {
+    if (!confirm(`Remove the passkey "${k.name}"? Devices using it will be signed out.`)) return;
+    setBusy(k.id);
     setError(null);
     try {
-      await api(`/auth/passkeys/${encodeURIComponent(id)}`, { method: "DELETE" });
+      await api(`/auth/passkeys/${encodeURIComponent(k.id)}`, { method: "DELETE" });
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -39,41 +41,58 @@ function Passkeys() {
   };
 
   return (
-    <Section
+    <Panel
       title="Passkeys"
-      description="The only way in. Add one for each device you watch from, so losing one doesn't lock you out."
+      description="The only way in. Add one on each device you watch from, so losing one doesn't lock you out."
       actions={
-        <Button size="sm" variant="primary" busy={busy === "add"} onClick={add} icon={<Plus className="size-4" />}>
+        <Button variant="primary" busy={busy === "add"} onClick={add} icon={<Plus />}>
           Add passkey
         </Button>
       }
     >
-      {error && <div className="mb-3"><Notice>{error}</Notice></div>}
+      {error && (
+        <div className="border-b border-border p-4">
+          <Notice>{error}</Notice>
+        </div>
+      )}
       {!keys ? (
-        <Spinner />
+        <div className="space-y-2 p-4">
+          <Skeleton className="h-4 w-40" />
+          <Skeleton className="h-3 w-24" />
+        </div>
       ) : (
         <ul className="divide-y divide-border">
           {keys.map((k) => (
-            <li key={k.id} className="flex items-center gap-3 py-2.5">
-              <Fingerprint className="size-4 text-fg-subtle" />
+            <li key={k.id} className="flex items-center gap-3 px-4 py-3">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-surface-2 text-fg-muted">
+                <Fingerprint className="size-4" />
+              </span>
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 text-sm font-medium">
-                  {k.name}
-                  {k.current && <Badge tone="accent">This session</Badge>}
+                <div className="flex items-center gap-2 text-[13px] font-medium">
+                  <span className="truncate">{k.name}</span>
+                  {k.current && <Badge tone="accent">This device</Badge>}
                 </div>
-                <div className="text-xs text-fg-subtle">
+                <div className="text-[12px] text-fg-muted">
                   Added {timeAgo(k.createdAt)}
                   {k.lastUsedAt ? ` · last used ${timeAgo(k.lastUsedAt)}` : ""}
                 </div>
               </div>
-              <Button size="icon" variant="ghost" aria-label={`Remove ${k.name}`} disabled={keys.length <= 1} busy={busy === k.id} onClick={() => remove(k.id)}>
-                <Trash2 className="size-4" />
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label={`Remove ${k.name}`}
+                title={keys.length <= 1 ? "You can't remove your only passkey" : `Remove ${k.name}`}
+                disabled={keys.length <= 1}
+                busy={busy === k.id}
+                onClick={() => remove(k)}
+              >
+                <Trash2 />
               </Button>
             </li>
           ))}
         </ul>
       )}
-    </Section>
+    </Panel>
   );
 }
 
@@ -93,167 +112,142 @@ function BlinkAccount() {
     }
   };
   const unlink = async () => {
-    if (!confirm("Unlink Blink? clink forgets the Blink sign-in and you'll need to link it again.")) return;
+    if (!confirm("Unlink Blink? clink forgets the Blink sign-in, and you'll need to link it again to see your cameras.")) return;
     setLoading(true);
     try {
       await api("/api/blink/logout", { json: {} });
-      setStatus(null);
       location.assign("/");
     } catch (e) {
       setError((e as Error).message);
-    } finally {
       setLoading(false);
     }
   };
   return (
-    <Section title="Blink account" description="clink keeps Blink's sign-in token, never your password.">
-      {error && <div className="mb-3"><Notice>{error}</Notice></div>}
-      {status ? (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="text-sm">
-            <div className="font-medium">{status.account ?? "Not linked"}</div>
-            <div className="text-xs text-fg-subtle">
-              {status.ready ? `${status.camera_count} cameras` : status.last_error ?? status.state}
-            </div>
-          </div>
-          {status.ready && (
-            <Button size="sm" variant="danger" busy={loading} onClick={unlink} icon={<Link2Off className="size-4" />}>
-              Unlink
-            </Button>
-          )}
+    <Panel
+      title="Blink account"
+      description="clink keeps Blink's sign-in token, never your password."
+      actions={
+        status?.ready ? (
+          <Button variant="danger" busy={loading} onClick={unlink} icon={<Link2Off />}>
+            Unlink
+          </Button>
+        ) : (
+          <Button variant="outline" busy={loading} onClick={check} icon={<RefreshCw />}>
+            {status ? "Check again" : "Check"}
+          </Button>
+        )
+      }
+    >
+      {error && (
+        <div className="border-b border-border p-4">
+          <Notice>{error}</Notice>
         </div>
-      ) : (
-        <Button size="sm" busy={loading} onClick={check}>
-          Check account (wakes the bridge)
-        </Button>
       )}
-    </Section>
+      {status ? (
+        <dl>
+          <Row label="Account">{status.account ?? <span className="text-fg-muted">Not linked</span>}</Row>
+          <Row label="Status">
+            <Dot tone={status.ready ? "success" : "warning"} />
+            {status.ready ? "Connected" : (status.last_error ?? status.state)}
+          </Row>
+          {status.ready && <Row label="Cameras">{status.camera_count}</Row>}
+        </dl>
+      ) : (
+        <p className="px-4 py-3.5 text-[13px] text-fg-muted">Checking asks Blink directly, so it wakes the bridge for a few minutes.</p>
+      )}
+    </Panel>
   );
 }
 
-const ms = (v?: number) => (v == null ? "—" : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${v} ms`);
-const median = (xs: number[]) => {
-  if (!xs.length) return undefined;
-  const s = [...xs].sort((a, b) => a - b);
-  return s[Math.floor(s.length / 2)];
-};
+const SIZES = { lite: "Lite · 1/16 vCPU, 256 MiB", basic: "Basic · ¼ vCPU, 1 GiB" };
 
 function Bridge() {
   const [status, setStatus] = useState<BridgeStatus | null>(null);
-  const [perf, setPerf] = useState<PerfResults | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const load = useCallback(async () => {
-    const [s, p] = await Promise.all([api<BridgeStatus>("/api/status"), api<PerfResults>("/api/perf")]);
-    setStatus(s);
-    setPerf(p);
-  }, []);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => api<BridgeStatus>("/api/status").then(setStatus), []);
   useEffect(() => {
     void load();
   }, [load]);
-
-  const pick = async (tier: "basic" | "lite") => {
-    setBusy(tier);
-    await api("/api/perf/tier", { json: { tier } });
-    await load();
-    setBusy(null);
+  const sleep = async () => {
+    setBusy(true);
+    try {
+      await api("/api/bridge/sleep", { json: {} });
+      await load();
+    } finally {
+      setBusy(false);
+    }
   };
-  const stop = async () => {
-    setBusy("stop");
-    await api("/api/perf/stop", { json: {} });
-    await load();
-    setBusy(null);
-  };
-
   return (
-    <Section
+    <Panel
       title="Bridge"
-      description="The container that talks to Blink. It sleeps when nobody is watching, so you only pay while it runs."
+      description="The container that talks to Blink. It sleeps when nobody's watching, so it only costs anything while awake."
       actions={
-        <Button size="sm" variant="secondary" busy={busy === "stop"} onClick={stop} icon={<Power className="size-4" />}>
-          Put to sleep
-        </Button>
+        status?.bridgeRunning && (
+          <Button variant="outline" busy={busy} onClick={sleep} icon={<Power />}>
+            Sleep now
+          </Button>
+        )
       }
     >
-      {!status || !perf ? (
-        <Spinner />
+      {!status ? (
+        <div className="p-4">
+          <Spinner />
+        </div>
       ) : (
-        <>
-          <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-fg-muted">Size for this browser:</span>
-            {(["basic", "lite"] as const).map((t) => (
-              <button
-                key={t}
-                onClick={() => pick(t)}
-                disabled={busy !== null}
-                className={cx(
-                  "cursor-pointer rounded-lg border px-3 py-1 text-sm transition-colors",
-                  status.tier === t ? "border-accent bg-accent-soft text-accent" : "border-border hover:border-border-strong",
-                )}
-              >
-                {t}
-                {t === status.configuredTier && <span className="ml-1 text-xs text-fg-subtle">(default)</span>}
-              </button>
-            ))}
-            <Badge tone={status.bridgeRunning ? "success" : "neutral"} className="ml-auto">
-              {status.bridgeRunning ? "Awake" : "Asleep"}
-            </Badge>
-          </div>
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-surface-2 text-xs text-fg-muted">
-                <tr>
-                  <th className="px-3 py-2 font-medium">Size</th>
-                  <th className="px-3 py-2 font-medium">Wake → bridge up</th>
-                  <th className="px-3 py-2 font-medium">Wake → Blink ready</th>
-                  <th className="px-3 py-2 font-medium">Open → first video</th>
-                  <th className="px-3 py-2 font-medium">CPU while live</th>
-                  <th className="px-3 py-2 font-medium">Peak memory</th>
-                  <th className="px-3 py-2 font-medium">Runs</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {(["basic", "lite"] as const).map((t) => {
-                  const r = perf.results[t];
-                  const cold = r?.coldStarts ?? [];
-                  const runs = r?.liveRuns ?? [];
-                  const num = (xs: (number | undefined)[]) => xs.filter((x): x is number => x != null);
-                  return (
-                    <tr key={t}>
-                      <td className="px-3 py-2 font-medium">{t}</td>
-                      <td className="px-3 py-2 tabular-nums">{ms(median(num(cold.map((c) => c.portReadyMs))))}</td>
-                      <td className="px-3 py-2 tabular-nums">{ms(median(num(cold.map((c) => c.blinkReadyMs))))}</td>
-                      <td className="px-3 py-2 tabular-nums">{ms(median(num(runs.map((x) => x.firstMediaMs))))}</td>
-                      <td className="px-3 py-2 tabular-nums">
-                        {median(num(runs.map((x) => x.avgCpuPct))) != null ? `${median(num(runs.map((x) => x.avgCpuPct)))}% of a vCPU` : "—"}
-                      </td>
-                      <td className="px-3 py-2 tabular-nums">
-                        {median(num(runs.map((x) => x.peakRssMib))) != null ? `${median(num(runs.map((x) => x.peakRssMib)))} MiB` : "—"}
-                      </td>
-                      <td className="px-3 py-2 tabular-nums text-fg-muted">
-                        {cold.length} wakes · {runs.length} streams
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <p className="mt-2 flex items-center gap-1.5 text-xs text-fg-subtle">
-            <Gauge className="size-3.5" /> Medians. To measure a cold start, put the bridge to sleep, then open a camera.
-          </p>
-        </>
+        <dl>
+          <Row label="Status">
+            <Dot tone={status.bridgeRunning ? "success" : "neutral"} pulse={status.bridgeRunning} />
+            {status.bridgeRunning ? "Awake" : "Asleep"}
+            <span className="text-fg-subtle">{status.bridgeRunning ? "· sleeps a few minutes after the last viewer leaves" : "· wakes when you open a camera"}</span>
+          </Row>
+          <Row label="Size">{SIZES[status.size]}</Row>
+        </dl>
       )}
-    </Section>
+    </Panel>
+  );
+}
+
+function Appearance() {
+  const [theme, setTheme] = useTheme();
+  return (
+    <Panel title="Appearance">
+      <dl>
+        <Row label="Theme">
+          <Segmented
+            label="Theme"
+            value={theme}
+            onChange={setTheme}
+            options={[
+              { value: "dark", label: <><Moon /> Dark</> },
+              { value: "light", label: <><Sun /> Light</> },
+            ]}
+          />
+          <span className="hidden items-center gap-1 text-[12px] text-fg-subtle sm:inline-flex">
+            <Monitor className="size-3.5" /> Saved on this device
+          </span>
+        </Row>
+      </dl>
+    </Panel>
   );
 }
 
 export function Settings() {
   return (
-    <div className="mx-auto max-w-3xl animate-fade-in space-y-5">
-      <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
-      <Passkeys />
-      <BlinkAccount />
-      <Bridge />
+    <div className="mx-auto max-w-3xl animate-fade-in">
+      <PageHeader
+        eyebrow={
+          <>
+            <SettingsIcon /> Settings
+          </>
+        }
+        title="Settings"
+      />
+      <div className="space-y-5">
+        <Passkeys />
+        <BlinkAccount />
+        <Bridge />
+        <Appearance />
+      </div>
     </div>
   );
 }

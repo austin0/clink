@@ -5,14 +5,24 @@ export function cx(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(" ");
 }
 
-type Variant = "primary" | "secondary" | "ghost" | "danger" | "live";
+// ------------------------------------------------------------------ buttons
+type Variant = "primary" | "secondary" | "outline" | "ghost" | "danger";
+type Size = "sm" | "md" | "lg" | "icon" | "icon-sm";
 
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-accent text-accent-fg hover:brightness-110 shadow-[0_0_0_1px_rgb(0_0_0/0.08)]",
+  primary: "bg-accent text-accent-fg border border-transparent hover:brightness-110",
   secondary: "bg-surface-2 text-fg border border-border hover:bg-surface-3 hover:border-border-strong",
-  ghost: "text-fg-muted hover:text-fg hover:bg-surface-2",
+  outline: "bg-transparent text-fg border border-border hover:bg-surface-2",
+  ghost: "bg-transparent text-fg-muted border border-transparent hover:text-fg hover:bg-surface-2",
   danger: "bg-danger-soft text-danger border border-transparent hover:border-danger/40",
-  live: "bg-live text-white hover:brightness-110",
+};
+
+const SIZES: Record<Size, string> = {
+  sm: "h-7 px-2.5 text-[12.5px] gap-1.5 rounded-md [&_svg]:size-3.5",
+  md: "h-8 px-3 text-[13px] gap-2 rounded-md [&_svg]:size-4",
+  lg: "h-10 px-4 text-[14px] gap-2 rounded-lg [&_svg]:size-4",
+  icon: "size-8 rounded-md [&_svg]:size-4",
+  "icon-sm": "size-7 rounded-md [&_svg]:size-3.5",
 };
 
 export function Button({
@@ -23,62 +33,96 @@ export function Button({
   className,
   children,
   disabled,
+  type = "button",
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: Variant;
-  size?: "sm" | "md" | "lg" | "icon";
-  busy?: boolean;
-  icon?: ReactNode;
-}) {
-  const sizes = {
-    sm: "h-8 px-2.5 text-[13px] gap-1.5 rounded-md",
-    md: "h-9 px-3.5 text-sm gap-2 rounded-lg",
-    lg: "h-11 px-5 text-[15px] gap-2 rounded-lg",
-    icon: "h-9 w-9 justify-center rounded-lg",
-  };
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: Size; busy?: boolean; icon?: ReactNode }) {
   return (
     <button
       {...rest}
+      type={type}
       disabled={disabled || busy}
+      aria-busy={busy || undefined}
       className={cx(
-        "inline-flex items-center font-medium transition-[background,filter,border-color,color] duration-150 select-none",
-        "disabled:opacity-50 disabled:pointer-events-none cursor-pointer",
+        "inline-flex shrink-0 cursor-pointer select-none items-center justify-center whitespace-nowrap font-medium",
+        "transition-[background,filter,border-color,color] duration-150 disabled:pointer-events-none disabled:opacity-50 [&_svg]:shrink-0",
         VARIANTS[variant],
-        sizes[size],
+        SIZES[size],
         className,
       )}
     >
-      {busy ? <Loader2 className="size-4 animate-spin" /> : icon}
+      {busy ? <Loader2 className="animate-spin" /> : icon}
       {children}
     </button>
   );
 }
 
-export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cx("rounded-xl border border-border bg-surface", className)}>{children}</div>;
-}
-
-export function Section({ title, description, children, actions }: { title: string; description?: ReactNode; children: ReactNode; actions?: ReactNode }) {
+// ------------------------------------------------------------------- layout
+export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?: ReactNode; title: ReactNode; description?: ReactNode; actions?: ReactNode }) {
   return (
-    <Card className="overflow-hidden">
-      <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
-        <div>
-          <h2 className="text-[15px] font-semibold">{title}</h2>
-          {description && <p className="mt-0.5 text-sm text-fg-muted">{description}</p>}
-        </div>
-        {actions}
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div className="min-w-0">
+        {eyebrow && <div className="mb-1.5 flex items-center gap-1.5 text-[12px] text-fg-subtle [&_svg]:size-3.5">{eyebrow}</div>}
+        <h1 className="text-[22px] font-semibold tracking-tight">{title}</h1>
+        {description && <p className="mt-1 max-w-2xl text-[13px] text-fg-muted">{description}</p>}
       </div>
-      <div className="px-5 py-4">{children}</div>
-    </Card>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
   );
 }
 
+export function Panel({ title, description, actions, children, className, bodyClassName }: { title?: ReactNode; description?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string }) {
+  return (
+    <section className={cx("rounded-xl border border-border bg-surface", className)}>
+      {(title || actions) && (
+        <header className="flex min-h-12 items-center justify-between gap-3 border-b border-border px-4 py-2.5">
+          <div className="min-w-0">
+            <h2 className="text-[14px] font-medium">{title}</h2>
+            {description && <p className="mt-0.5 text-[12.5px] text-fg-muted">{description}</p>}
+          </div>
+          {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+        </header>
+      )}
+      <div className={bodyClassName}>{children}</div>
+    </section>
+  );
+}
+
+/** A label / value line inside a Panel, as in mailroom's settings. */
+export function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1 border-b border-border px-4 py-3 last:border-0 sm:flex-row sm:items-center sm:gap-4">
+      <dt className="w-40 shrink-0 text-[12.5px] text-fg-muted">{label}</dt>
+      <dd className="flex min-w-0 flex-1 items-center gap-2 text-[13px]">{children}</dd>
+    </div>
+  );
+}
+
+export function Segmented<T extends string>({ value, onChange, options, label, className }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode }[]; label: string; className?: string }) {
+  return (
+    <div role="radiogroup" aria-label={label} className={cx("inline-flex rounded-lg border border-border bg-bg-subtle p-0.5", className)}>
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={value === o.value}
+          onClick={() => onChange(o.value)}
+          className="inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[12.5px] font-medium text-fg-muted transition-colors hover:text-fg aria-checked:bg-surface-3 aria-checked:text-fg aria-checked:shadow-sm [&_svg]:size-3.5"
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------- inputs
 export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
       {...rest}
       className={cx(
-        "h-10 w-full rounded-lg border border-border bg-bg-subtle px-3 text-sm text-fg placeholder:text-fg-subtle",
+        "h-9 w-full rounded-md border border-border bg-bg-subtle px-3 text-[13px] text-fg placeholder:text-fg-subtle",
         "transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-ring",
         className,
       )}
@@ -88,7 +132,7 @@ export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputEleme
 
 export function Label({ children, htmlFor }: { children: ReactNode; htmlFor?: string }) {
   return (
-    <label htmlFor={htmlFor} className="mb-1.5 block text-[13px] font-medium text-fg-muted">
+    <label htmlFor={htmlFor} className="mb-1.5 block text-[12.5px] font-medium text-fg-muted">
       {children}
     </label>
   );
@@ -104,33 +148,38 @@ export function Switch({ checked, onChange, disabled, label }: { checked: boolea
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cx(
-        "relative inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full border transition-colors",
+        "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors",
         checked ? "border-transparent bg-accent" : "border-border-strong bg-surface-3",
-        disabled && "opacity-50 pointer-events-none",
+        disabled && "pointer-events-none opacity-50",
       )}
     >
-      <span
-        className={cx(
-          "inline-block size-4.5 rounded-full shadow transition-transform",
-          checked ? "translate-x-[18px] bg-accent-fg" : "translate-x-[3px] bg-fg-muted",
-        )}
-      />
+      <span className={cx("inline-block size-3.5 rounded-full shadow transition-transform", checked ? "translate-x-[17px] bg-accent-fg" : "translate-x-[2px] bg-fg-muted")} />
     </button>
   );
 }
 
-export function Badge({ tone = "neutral", children, className }: { tone?: "neutral" | "accent" | "live" | "success" | "warning" | "danger"; children: ReactNode; className?: string }) {
-  const tones = {
-    neutral: "bg-surface-3 text-fg-muted",
-    accent: "bg-accent-soft text-accent",
-    live: "bg-live-soft text-live",
-    success: "bg-success-soft text-success",
-    warning: "bg-warning-soft text-warning",
-    danger: "bg-danger-soft text-danger",
-  };
+// ---------------------------------------------------------------- feedback
+type Tone = "neutral" | "accent" | "live" | "success" | "warning" | "danger";
+const TONES: Record<Tone, string> = {
+  neutral: "bg-surface-3 text-fg-muted",
+  accent: "bg-accent-soft text-accent",
+  live: "bg-live-soft text-live",
+  success: "bg-success-soft text-success",
+  warning: "bg-warning-soft text-warning",
+  danger: "bg-danger-soft text-danger",
+};
+
+export function Badge({ tone = "neutral", children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
+  return <span className={cx("inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-medium [&_svg]:size-3", TONES[tone], className)}>{children}</span>;
+}
+
+/** A small coloured dot, optionally pulsing, for "awake", "online", "live". */
+export function Dot({ tone = "neutral", pulse }: { tone?: "neutral" | "success" | "live" | "warning"; pulse?: boolean }) {
+  const colour = { neutral: "bg-fg-subtle", success: "bg-success", live: "bg-live", warning: "bg-warning" }[tone];
   return (
-    <span className={cx("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-medium", tones[tone], className)}>
-      {children}
+    <span className="relative inline-flex size-2 shrink-0">
+      {pulse && <span className={cx("absolute inline-flex size-full animate-ping rounded-full opacity-60", colour)} />}
+      <span className={cx("relative inline-flex size-2 rounded-full", colour)} />
     </span>
   );
 }
@@ -141,13 +190,22 @@ export function Notice({ tone = "danger", children }: { tone?: "danger" | "warni
     warning: "border-warning/30 bg-warning-soft text-warning",
     accent: "border-accent/30 bg-accent-soft text-accent",
   };
-  return <div className={cx("rounded-lg border px-3.5 py-2.5 text-sm", tones[tone])}>{children}</div>;
+  return <div className={cx("rounded-lg border px-3 py-2 text-[13px]", tones[tone])}>{children}</div>;
 }
 
 export function Spinner({ className }: { className?: string }) {
-  return <Loader2 className={cx("size-5 animate-spin text-fg-subtle", className)} />;
+  return <Loader2 className={cx("size-4 animate-spin text-fg-subtle", className)} />;
 }
 
+export function Skeleton({ className }: { className?: string }) {
+  return <div className={cx("animate-shimmer rounded-md bg-surface-3", className)} />;
+}
+
+export function Kbd({ children }: { children: ReactNode }) {
+  return <code className="rounded border border-border bg-surface-2 px-1 py-px font-mono text-[11.5px] text-fg">{children}</code>;
+}
+
+// ------------------------------------------------------------------- brand
 /** clink mark, in mailroom's style: an outlined camera on a tile with one lit "recording" dot. */
 export function Logo({ className }: { className?: string }) {
   return (
@@ -163,15 +221,16 @@ export function Logo({ className }: { className?: string }) {
   );
 }
 
-export function Wordmark({ className }: { className?: string }) {
+export function Wordmark({ className, large }: { className?: string; large?: boolean }) {
   return (
     <span className={cx("flex items-center gap-2", className)}>
-      <Logo />
-      <span className="text-[15px] font-semibold tracking-tight">clink</span>
+      <Logo className={large ? "size-9" : undefined} />
+      <span className={cx("font-semibold tracking-tight", large ? "text-[20px]" : "text-[15px]")}>clink</span>
     </span>
   );
 }
 
+// ------------------------------------------------------------------ format
 export function timeAgo(iso: string | number | null | undefined): string | null {
   if (!iso) return null;
   const t = typeof iso === "number" ? iso : Date.parse(iso);

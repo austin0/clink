@@ -74,7 +74,7 @@ Set these in `wrangler.jsonc` (`vars`) or in the dashboard:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `INSTANCE_TYPE` | `basic` | Bridge size: `basic` (¼ vCPU, 1 GiB) or `lite` (1/16 vCPU, 256 MiB). |
+| `INSTANCE_TYPE` | `lite` | Bridge size: `lite` (1/16 vCPU, 256 MiB) or `basic` (¼ vCPU, 1 GiB). Lite is plenty: a live view uses about 4% of a vCPU and 100 MiB. |
 | `IDLE_MINUTES` | `3` | How long the bridge stays awake after the last request or live view. |
 
 Secrets:
@@ -95,13 +95,6 @@ npx wrangler secret put RESET_PASSKEYS    # any new value, e.g. today's date
 On the next request, clink deletes every passkey and session. Open the site, enter `SETUP_CODE`
 (change it first with `wrangler secret put SETUP_CODE` if you've forgotten it) and register a new
 passkey. Your Blink link is kept.
-
-## Choosing a bridge size
-
-**Settings → Bridge** lets you switch the size for your browser and records, for each size, how long
-the bridge takes to wake, how long Blink takes to be ready, how long until the first video frame, and
-the CPU and memory used while streaming. To measure a cold start, press **Put to sleep**, then open a
-camera.
 
 ## Updating and automatic deploys
 

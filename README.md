@@ -70,11 +70,12 @@ certificate checks turned off, which a Worker's outbound sockets can't do, and t
 
 ## What it costs
 
-Containers bill only while running, in 10 ms steps, on top of the Workers Paid plan ($5/month). With
-the default `basic` size (¼ vCPU, 1 GiB), the plan's included usage covers about 25 hours of awake
-bridge a month. A live view keeps it awake for the stream plus `IDLE_MINUTES` (3 by default), so
-that's roughly 150 views before you pay anything extra, and about $0.015 per awake hour after that.
-Settings → Bridge shows measured wake-up times, CPU and memory, so you can compare `basic` with `lite`.
+Containers bill only while running, in 10 ms steps, on top of the Workers Paid plan ($5/month). The
+bridge runs at the `lite` size (1/16 vCPU, 256 MiB): measured, it wakes in about 5 seconds, shows the
+first video about 4 seconds after you open a camera, and uses about 4% of a vCPU and 100 MiB while
+streaming. At that size the plan's included usage covers about 100 hours of awake bridge a month. A
+live view keeps it awake for the stream plus `IDLE_MINUTES` (3 by default), so that's several hundred
+views before you pay anything extra, and under a cent per awake hour after that.
 
 ## Development
 

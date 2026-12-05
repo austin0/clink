@@ -7,7 +7,7 @@
   // Secrets (see .dev.vars.example): SETUP_CODE is required to register the first passkey.
   "vars": {
     // Container size for the bridge: "lite" (1/16 vCPU, 256 MiB) or "basic" (1/4 vCPU, 1 GiB).
-    "INSTANCE_TYPE": "basic",
+    "INSTANCE_TYPE": "lite",
     // Minutes the bridge stays awake after the last request or live view ends.
     "IDLE_MINUTES": "3"
   },

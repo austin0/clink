@@ -6,7 +6,6 @@ export const TIERS: Tier[] = ["basic", "lite"];
 
 const PORT = 8080;
 const SESSION_SYNC_MS = 60_000;
-const MAX_LOG = 100;
 
 export interface StoredCredential {
   id: string;
@@ -30,37 +29,11 @@ export interface Challenge {
   expiresAt: number;
 }
 
-export interface ColdStart {
-  tier: Tier;
-  at: string;
-  /** start() until the bridge answers /health. */
-  portReadyMs?: number;
-  /** start() until the saved Blink session is restored (or found missing). */
-  blinkReadyMs?: number;
-  blinkState?: string;
-  error?: string;
-}
-
-export interface LiveRun {
-  tier: Tier;
-  camera: string;
-  at: string;
-  /** Socket open → first video bytes (Blink relay + remux start-up). */
-  firstMediaMs?: number;
-  durationMs?: number;
-  bytes: number;
-  mbps?: number;
-  /** Bridge + ffmpeg CPU over the stream, as % of one vCPU. */
-  avgCpuPct?: number;
-  peakRssMib?: number;
-  samples: number;
-}
-
 /**
  * One class, three roles by name:
  *  - "state": passkeys, login sessions, the saved Blink session and a small
  *    cache of the camera list and thumbnails. Never starts a container.
- *  - "basic" / "lite": owns the bridge container at that instance size.
+ *  - "lite" / "basic": owns the bridge container at that instance size.
  */
 export class Bridge extends DurableObject<Env> {
   private starting: Promise<void> | undefined;
@@ -221,13 +194,6 @@ export class Bridge extends DurableObject<Env> {
     return Boolean(this.ctx.container?.running);
   }
 
-  async perfLog(): Promise<{ coldStarts: ColdStart[]; liveRuns: LiveRun[] }> {
-    return {
-      coldStarts: [...(await this.ctx.storage.list<ColdStart>({ prefix: "ev:" })).values()],
-      liveRuns: [...(await this.ctx.storage.list<LiveRun>({ prefix: "live:" })).values()],
-    };
-  }
-
   async stop(): Promise<void> {
     if (!this.ctx.container?.running) return;
     await this.syncSession(true).catch(() => undefined);
@@ -239,7 +205,7 @@ export class Bridge extends DurableObject<Env> {
    * container if needed. The Worker strips cookies before it gets here.
    */
   async fetch(request: Request): Promise<Response> {
-    const tier = (request.headers.get("X-Clink-Tier") as Tier | null) ?? "basic";
+    const tier = (request.headers.get("X-Clink-Tier") as Tier | null) ?? "lite";
     const url = new URL(request.url);
 
     this.starting ??= this.ensureStarted(tier).finally(() => {
@@ -259,7 +225,7 @@ export class Bridge extends DurableObject<Env> {
 
     const live = url.pathname.match(/^\/api\/live\/([^/]+)$/);
     if (live && request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
-      return this.relayLive(forwarded, tier, decodeURIComponent(live[1]));
+      return this.relayLive(forwarded);
     }
     const response = await this.port().fetch(forwarded);
     if (url.pathname === "/api/blink/logout" && response.ok) {
@@ -313,16 +279,13 @@ export class Bridge extends DurableObject<Env> {
   private async ensureStarted(tier: Tier): Promise<void> {
     const container = this.ctx.container!;
     await this.replaceIfOutdated();
-    let event: ColdStart | undefined;
-    let t0 = 0;
-    if (!container.running) {
+    const cold = !container.running;
+    if (cold) {
       await this.ctx.storage.put("bridge:version", this.deployVersion());
       // A fresh random key per start: the bridge refuses any request without it.
       const key = crypto.randomUUID() + crypto.randomUUID();
       await this.ctx.storage.put("bridge:key", key);
       const session = (await this.state().getBlinkSession()) ?? "";
-      t0 = Date.now();
-      event = { tier, at: new Date(t0).toISOString() };
       container.start({
         image: container.images.base,
         instance: tier,
@@ -348,11 +311,7 @@ export class Bridge extends DurableObject<Env> {
         });
         await res.body?.cancel();
         if (res.ok) {
-          if (event) {
-            event.portReadyMs = Date.now() - t0;
-            await this.record("ev:", event);
-            this.ctx.waitUntil(this.waitForBlink(event, t0));
-          }
+          if (cold) this.ctx.waitUntil(this.saveWhenBlinkReady());
           return;
         }
       } catch (error) {
@@ -360,14 +319,11 @@ export class Bridge extends DurableObject<Env> {
       }
       await scheduler.wait(100);
     }
-    if (event) {
-      event.error = String(lastError);
-      await this.record("ev:", event);
-    }
     throw new Error("The bridge did not start", { cause: lastError });
   }
 
-  private async waitForBlink(event: ColdStart, t0: number): Promise<void> {
+  /** blinkpy may refresh the token while starting up: save it once it's ready. */
+  private async saveWhenBlinkReady(): Promise<void> {
     const key = await this.key();
     for (let attempt = 0; attempt < 900; attempt++) {
       try {
@@ -375,9 +331,6 @@ export class Bridge extends DurableObject<Env> {
         const health = await res.json<{ blink?: { state?: string } }>();
         const state = health.blink?.state ?? "unknown";
         if (state !== "starting") {
-          event.blinkReadyMs = Date.now() - t0;
-          event.blinkState = state;
-          await this.record("ev:", event);
           await this.syncSession(true);
           return;
         }
@@ -404,20 +357,11 @@ export class Bridge extends DurableObject<Env> {
     if ((await this.state().getBlinkSession()) !== session) await this.state().putBlinkSession(session);
   }
 
-  async perfSample(): Promise<{ time: number; rss_mib: number; cpu_s: number } | null> {
-    if (!this.ctx.container?.running) return null;
-    const res = await this.port().fetch("http://bridge/internal/perf", {
-      headers: { "X-Bridge-Key": await this.key() },
-    });
-    return res.ok ? res.json() : null;
-  }
-
   /**
-   * Relay the viewer's live WebSocket so each stream can be timed (open →
-   * first video) and the container sampled while it plays.
+   * Relay the viewer's live WebSocket, so the object knows a stream is playing
+   * (and won't restart the bridge under it) and can save the session after.
    */
-  private async relayLive(forwarded: Request, tier: Tier, camera: string): Promise<Response> {
-    const t0 = Date.now();
+  private async relayLive(forwarded: Request): Promise<Response> {
     const upstreamRes = await this.port().fetch(forwarded);
     const upstream = upstreamRes.webSocket;
     if (!upstream) return upstreamRes;
@@ -425,24 +369,11 @@ export class Bridge extends DurableObject<Env> {
     const [client, server] = Object.values(new WebSocketPair());
     server.accept();
 
-    const run: LiveRun = { tier, camera, at: new Date(t0).toISOString(), bytes: 0, samples: 0 };
-    const samples: { t: number; rss: number; cpu: number }[] = [];
     let open = true;
     this.liveViews += 1;
 
     const finish = async () => {
       this.liveViews = Math.max(0, this.liveViews - 1);
-      run.durationMs = Date.now() - t0;
-      if (samples.length > 1) {
-        const a = samples[0];
-        const b = samples[samples.length - 1];
-        const span = (b.t - a.t) / 1000;
-        if (span > 0) run.avgCpuPct = Math.round(((b.cpu - a.cpu) / span) * 1000) / 10;
-      }
-      run.samples = samples.length;
-      run.peakRssMib = Math.round(Math.max(0, ...samples.map((s) => s.rss)));
-      run.mbps = run.durationMs ? Math.round(((run.bytes * 8) / run.durationMs / 1000) * 100) / 100 : 0;
-      await this.record("live:", run);
       await this.syncSession(true).catch(() => undefined);
     };
     const closeBoth = (code: number, reason: string) => {
@@ -460,10 +391,6 @@ export class Bridge extends DurableObject<Env> {
     };
 
     upstream.addEventListener("message", (e) => {
-      if (typeof e.data !== "string") {
-        run.firstMediaMs ??= Date.now() - t0;
-        run.bytes += (e.data as ArrayBuffer).byteLength;
-      }
       try {
         server.send(e.data);
       } catch {
@@ -482,23 +409,7 @@ export class Bridge extends DurableObject<Env> {
     upstream.addEventListener("error", () => closeBoth(1011, "bridge error"));
     server.addEventListener("error", () => closeBoth(1011, "viewer error"));
 
-    this.ctx.waitUntil(
-      (async () => {
-        while (open) {
-          const p = await this.perfSample().catch(() => null);
-          if (p) samples.push({ t: p.time * 1000, rss: p.rss_mib, cpu: p.cpu_s });
-          await scheduler.wait(5000);
-        }
-      })(),
-    );
-
     return new Response(null, { status: 101, webSocket: client });
-  }
-
-  private async record(prefix: string, entry: { at: string }): Promise<void> {
-    await this.ctx.storage.put(`${prefix}${entry.at}`, entry);
-    const keys = [...(await this.ctx.storage.list({ prefix })).keys()];
-    if (keys.length > MAX_LOG) await this.ctx.storage.delete(keys.slice(0, keys.length - MAX_LOG));
   }
 
   private observeExit(): void {

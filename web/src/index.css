@@ -161,6 +161,12 @@
   }
 }
 
+@layer components {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
 /* The live picture: brightness/contrast/sharpness are applied with a filter. */
 .live-video {
   background: #000;

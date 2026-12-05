@@ -85,8 +85,7 @@ export interface CameraSettings {
 }
 
 export interface BridgeStatus {
-  tier: "basic" | "lite";
-  configuredTier: "basic" | "lite";
+  size: "basic" | "lite";
   bridgeRunning: boolean;
 }
 
@@ -96,31 +95,4 @@ export interface Passkey {
   createdAt: number;
   lastUsedAt?: number;
   current: boolean;
-}
-
-export interface ColdStart {
-  tier: string;
-  at: string;
-  portReadyMs?: number;
-  blinkReadyMs?: number;
-  blinkState?: string;
-  error?: string;
-}
-
-export interface LiveRun {
-  tier: string;
-  camera: string;
-  at: string;
-  firstMediaMs?: number;
-  durationMs?: number;
-  bytes: number;
-  mbps?: number;
-  avgCpuPct?: number;
-  peakRssMib?: number;
-  samples: number;
-}
-
-export interface PerfResults {
-  tier: string;
-  results: Record<string, { running: boolean; coldStarts: ColdStart[]; liveRuns: LiveRun[] }>;
 }

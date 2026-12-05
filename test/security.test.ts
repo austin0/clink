@@ -36,7 +36,7 @@ describe("camera routes are closed without a session", () => {
     "/api/systems",
     "/api/blink",
     "/api/status",
-    "/api/perf",
+    "/api/bridge/sleep",
     "/api/anything/else",
   ]) {
     it(`GET ${path} → 401`, async () => {

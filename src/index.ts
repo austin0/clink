@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import { getCookie, setCookie } from "hono/cookie";
 import {
   applyPendingReset,
   authState,
@@ -12,12 +11,11 @@ import {
   registerOptions,
   registerVerify,
 } from "./auth";
-import { TIERS, type Tier } from "./bridge";
+import type { Tier } from "./bridge";
 import type { Env } from "./env";
 
 export { Bridge } from "./bridge";
 
-const TIER_COOKIE = "__Host-clink_tier";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -63,25 +61,21 @@ async function requireSession(c: Parameters<typeof authState>[0], next: () => Pr
 }
 
 // ------------------------------------------------------------------- bridge
-function configuredTier(env: Env): Tier {
-  return env.INSTANCE_TYPE === "lite" ? "lite" : "basic";
+/** Bridge size from INSTANCE_TYPE: lite (the default) or basic. */
+function bridgeTier(env: Env): Tier {
+  return env.INSTANCE_TYPE === "basic" ? "basic" : "lite";
 }
 
-function tierFor(c: Parameters<typeof authState>[0]): Tier {
-  const picked = getCookie(c, TIER_COOKIE);
-  return picked === "basic" || picked === "lite" ? picked : configuredTier(c.env);
-}
-
-function bridgeFor(env: Env, tier: Tier) {
-  return env.BRIDGE.getByName(tier);
+function bridgeFor(env: Env) {
+  return env.BRIDGE.getByName(bridgeTier(env));
 }
 
 /** Pass a request to the bridge container, without the viewer's cookies. */
-function forward(c: Parameters<typeof authState>[0], tier: Tier): Promise<Response> {
+function forward(c: Parameters<typeof authState>[0]): Promise<Response> {
   const req = new Request(c.req.raw);
   req.headers.delete("Cookie");
-  req.headers.set("X-Clink-Tier", tier);
-  return bridgeFor(c.env, tier).fetch(req);
+  req.headers.set("X-Clink-Tier", bridgeTier(c.env));
+  return bridgeFor(c.env).fetch(req);
 }
 
 /**
@@ -89,10 +83,9 @@ function forward(c: Parameters<typeof authState>[0], tier: Tier): Promise<Respon
  * so opening the dashboard costs nothing. ?fresh=1 wakes it.
  */
 async function cachedOrForward(c: Parameters<typeof authState>[0], cacheKey: string) {
-  const tier = tierFor(c);
   const state = c.env.BRIDGE.getByName("state");
   const fresh = c.req.query("fresh") === "1";
-  if (!fresh && !(await bridgeFor(c.env, tier).isRunning())) {
+  if (!fresh && !(await bridgeFor(c.env).isRunning())) {
     const hit = await state.getCache(cacheKey);
     if (hit) {
       return new Response(hit.body, {
@@ -100,7 +93,7 @@ async function cachedOrForward(c: Parameters<typeof authState>[0], cacheKey: str
       });
     }
   }
-  const res = await forward(c, tier);
+  const res = await forward(c);
   if (res.ok) {
     const body = await res.arrayBuffer();
     const type = res.headers.get("Content-Type") ?? "application/octet-stream";
@@ -111,43 +104,22 @@ async function cachedOrForward(c: Parameters<typeof authState>[0], cacheKey: str
 }
 
 app.get("/api/status", async (c) => {
-  const tier = tierFor(c);
-  return c.json({
-    ok: true,
-    tier,
-    configuredTier: configuredTier(c.env),
-    bridgeRunning: await bridgeFor(c.env, tier).isRunning(),
-  });
+  return c.json({ ok: true, size: bridgeTier(c.env), bridgeRunning: await bridgeFor(c.env).isRunning() });
 });
 
 app.get("/api/cameras", (c) => cachedOrForward(c, "cameras"));
 app.get("/api/cameras/:id/thumbnail", (c) => cachedOrForward(c, `thumb:${c.req.param("id")}`));
 
-// Profiling: compare instance sizes. Results come from the Durable Objects.
-app.get("/api/perf", async (c) => {
-  const entries = await Promise.all(
-    TIERS.map(async (tier) => [tier, { running: await bridgeFor(c.env, tier).isRunning(), ...(await bridgeFor(c.env, tier).perfLog()) }] as const),
-  );
-  return c.json({ ok: true, tier: tierFor(c), results: Object.fromEntries(entries) });
-});
-
-app.post("/api/perf/tier", async (c) => {
-  const body = await c.req.json<{ tier?: string }>().catch(() => ({}) as { tier?: string });
-  if (body.tier !== "basic" && body.tier !== "lite") return c.json({ ok: false, error: "tier must be basic or lite." }, 400);
-  setCookie(c, TIER_COOKIE, body.tier, { path: "/", secure: true, httpOnly: true, sameSite: "Strict", maxAge: 86400 * 30 });
-  return c.json({ ok: true, tier: body.tier });
-});
-
-app.post("/api/perf/stop", async (c) => {
-  const body = await c.req.json<{ tier?: string }>().catch(() => ({}) as { tier?: string });
-  const tiers: Tier[] = body.tier === "basic" || body.tier === "lite" ? [body.tier] : TIERS;
-  await Promise.all(tiers.map((tier) => bridgeFor(c.env, tier).stop()));
-  return c.json({ ok: true, stopped: tiers });
+/** Put the bridge to sleep now instead of waiting for IDLE_MINUTES. */
+app.post("/api/bridge/sleep", async (c) => {
+  // Both sizes, in case INSTANCE_TYPE changed while one was awake.
+  await Promise.all((["lite", "basic"] as const).map((t) => c.env.BRIDGE.getByName(t).stop()));
+  return c.json({ ok: true });
 });
 
 // Everything else under /api goes to the bridge (cameras, settings, systems,
 // Blink account linking, live view).
-app.all("/api/*", (c) => forward(c, tierFor(c)));
+app.all("/api/*", (c) => forward(c));
 
 app.all("/auth/*", (c) => c.json({ ok: false, error: "Not found." }, 404));
 
