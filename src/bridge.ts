@@ -299,6 +299,7 @@ export class Bridge extends DurableObject<Env> {
     if (!container.running || this.liveViews > 0) return;
     const started = await this.ctx.storage.get<string>("bridge:image");
     if (started === container.images.base) return;
+    console.log(`Bridge image: running ${started ?? "unknown"}, current ${container.images.base}`);
     console.log("Bridge is running an older image; restarting it on the new one");
     await this.syncSession(true).catch(() => undefined);
     await container.destroy();
