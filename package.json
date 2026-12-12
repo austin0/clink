@@ -14,15 +14,15 @@
     "web:dev": "npm --prefix web run dev"
   },
   "dependencies": {
-    "@simplewebauthn/server": "^14.1.0",
-    "hono": "^4.13.23"
+    "@simplewebauthn/server": "^14.2.0",
+    "hono": "^5.0.0"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.10.3",
+    "@cloudflare/vitest-plugin": "^1.11.1",
     "@cloudflare/workers-types": "^5.20261203.1",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
-    "wrangler": "^4.171.0"
+    "wrangler": "^4.172.1"
   },
   "description": "Your Blink cameras, live in the browser, self-hosted on Cloudflare.",
   "license": "GPL-3.0-only",
